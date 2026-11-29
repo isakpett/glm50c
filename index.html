@@ -8,65 +8,95 @@
 <style>
   :root {
     --bg: #f4f5f7; --card: #ffffff; --text: #14161a; --muted: #6b7280; --line: #e3e5e9;
-    --accent: #0b6bcb; --accent-text: #ffffff; --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
-    --chip: #eef0f3;
+    --accent: #0b6bcb; --accent-text: #ffffff; --ok: #15803d; --warn: #b45309; --bad: #c81e1e;
+    --chip: #eef0f3; --flash: #fde68a;
+    --lv-bg: #fff4e0; --lv-line: #f59e0b; --lv-text: #92400e; --lv-badge: #f59e0b; --lv-badge-text: #1c1300;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #0f1115; --card: #181b21; --text: #f2f3f5; --muted: #9aa1ac; --line: #2a2e36;
-      --accent: #3b8eea; --accent-text: #ffffff; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --chip: #23272f; }
+      --accent: #3b8eea; --accent-text: #ffffff; --ok: #4ade80; --warn: #fbbf24; --bad: #ef4444; --chip: #23272f; --flash: #4a3b0a;
+      --lv-bg: #2a1f0b; --lv-line: #f59e0b; --lv-text: #fcd34d; --lv-badge: #f59e0b; --lv-badge-text: #1c1300; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
     font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   main { max-width: 560px; margin: 0 auto;
-    padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px); }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-  h1 { font-size: 20px; margin: 0; }
-  .status { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--chip); color: var(--muted); white-space: nowrap; }
+    padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 90px); }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  h1 { font-size: 20px; margin: 0; flex: 1; }
+  .status { font-size: 13px; padding: 5px 11px; border-radius: 999px; background: var(--chip); color: var(--muted); white-space: nowrap; font-weight: 600; }
   .status.ok { color: var(--ok); } .status.warn { color: var(--warn); } .status.bad { color: var(--bad); }
+  .gear { width: 44px; height: 44px; padding: 0; border-radius: 12px; background: var(--chip); color: var(--text); font-size: 22px; line-height: 44px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
-  button { font: inherit; border: 0; border-radius: 12px; padding: 12px 16px; cursor: pointer; }
+  button { font: inherit; border: 0; border-radius: 12px; padding: 12px 16px; cursor: pointer; touch-action: manipulation; }
   .primary { background: var(--accent); color: var(--accent-text); font-weight: 600; width: 100%; font-size: 17px; }
   .ghost { background: var(--chip); color: var(--text); }
-  .danger { background: transparent; color: var(--bad); }
-  .readout { text-align: center; padding: 22px 8px 14px; }
-  .value { font-size: clamp(56px, 19vw, 96px); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1; }
+  .hidden { display: none !important; }
+
+  /* Disconnected warning */
+  .banner { display: flex; align-items: center; gap: 12px; background: var(--bad); color: #fff; border-radius: 14px;
+    padding: 12px 12px 12px 16px; margin-bottom: 14px; font-weight: 600; }
+  .banner span { flex: 1; }
+  .banner button { background: #fff; color: var(--bad); font-weight: 700; padding: 10px 14px; white-space: nowrap; }
+
+  /* Segmented controls */
+  .seg { display: flex; background: var(--chip); border-radius: 12px; padding: 4px; }
+  .seg button { flex: 1; padding: 11px 0; background: transparent; color: var(--muted); font-weight: 600; }
+  .seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .mode { margin-bottom: 14px; }
+  .mode button[data-mode="kutt"][aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+  .mode button[data-mode="listverk"][aria-pressed="true"] { background: var(--lv-badge); color: var(--lv-badge-text); }
+
+  /* Readout */
+  .readout-card { text-align: center; padding: 18px 16px 20px; transition: background .2s, border-color .2s; }
+  .readout-card.listverk { background: var(--lv-bg); border: 2px solid var(--lv-line); }
+  .which { font-size: 18px; font-weight: 700; color: var(--muted); min-height: 25px; }
+  .which.next { color: var(--accent); }
+  .value { font-size: clamp(56px, 19vw, 96px); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+    line-height: 1.05; border-radius: 14px; margin-top: 4px; }
   .value small { font-size: 0.38em; font-weight: 600; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
-  .sub { color: var(--muted); margin-top: 10px; min-height: 22px; }
-  .units { display: flex; background: var(--chip); border-radius: 12px; padding: 4px; margin-top: 14px; }
-  .units button { flex: 1; padding: 9px 0; background: transparent; color: var(--muted); font-weight: 600; }
-  .units button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
-  .mode { margin: 0 0 4px; }
-  .mode button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
-  .addrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px;
-    padding: 10px 12px; border-radius: 12px; background: var(--chip); }
-  .addrow b { font-variant-numeric: tabular-nums; }
-  .addrow button { padding: 8px 14px; background: var(--card); color: var(--accent); font-weight: 600; }
-  li .name .raw { display: block; color: var(--muted); font-size: 13px; }
-  .row { display: flex; gap: 10px; }
-  .row > * { flex: 1; }
-  .listhead { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 8px; }
+  .sub { color: var(--muted); margin-top: 8px; min-height: 22px; }
+  .lv-badge { display: inline-block; margin-top: 12px; padding: 8px 16px; border-radius: 999px; background: var(--lv-badge);
+    color: var(--lv-badge-text); font-weight: 800; font-size: 20px; }
+  @keyframes flash { 0% { background: var(--flash); } 100% { background: transparent; } }
+  .flash { animation: flash 1.2s ease-out; }
+
+  /* List */
+  .listhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; }
   .listhead h2 { font-size: 17px; margin: 0; }
-  .listhead span { color: var(--muted); font-size: 14px; }
+  .listhead .left { color: var(--muted); font-size: 14px; font-weight: 400; margin-left: 6px; }
+  .listhead button { padding: 10px 14px; font-weight: 700; }
   ul { list-style: none; margin: 0; padding: 0; }
-  li { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  li { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); border-radius: 10px; }
   li:last-child { border-bottom: 0; }
-  li .name { flex: 1; min-width: 0; }
-  li .name b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  li .name b.unnamed { color: var(--muted); font-weight: 400; font-style: italic; }
-  li .name time { color: var(--muted); font-size: 13px; }
-  li .dist { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  li .no { flex: none; min-width: 52px; height: 52px; padding: 0 6px; border-radius: 12px; background: var(--chip); display: flex;
+    align-items: center; justify-content: center; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  li.lv .no { background: var(--lv-badge); color: var(--lv-badge-text); }
+  li .info { flex: 1; min-width: 0; }
+  li .dist { display: block; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  li .meta { display: block; color: var(--muted); font-size: 13px; }
+  li .del { flex: none; min-width: 84px; min-height: 56px; padding: 0 14px; background: var(--bad); color: #fff;
+    font-weight: 700; font-size: 17px; border-radius: 14px; }
+  li .del:active { transform: scale(0.96); }
   .empty { color: var(--muted); text-align: center; padding: 18px 8px; }
   .notice { background: var(--chip); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
-  .hidden { display: none !important; }
+
+  /* Dialogs + toast */
   dialog { border: 0; border-radius: 18px; padding: 18px; width: min(92vw, 420px); background: var(--card); color: var(--text); }
   dialog::backdrop { background: rgba(0,0,0,.45); }
-  dialog h3 { margin: 0 0 4px; font-size: 18px; }
-  dialog p { margin: 0 0 12px; color: var(--muted); }
-  dialog input { width: 100%; font: inherit; font-size: 17px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); margin-bottom: 12px; }
+  dialog h3 { margin: 0 0 14px; font-size: 19px; }
+  dialog label { display: block; font-weight: 600; margin: 14px 0 6px; }
+  dialog .hint { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+  dialog input { width: 100%; font: inherit; font-size: 17px; padding: 12px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); }
+  .inline { display: flex; gap: 8px; } .inline input { flex: 1; }
+  .row { display: flex; gap: 10px; margin-top: 18px; } .row > * { flex: 1; }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); transform: translateX(-50%);
-    background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    display: flex; align-items: center; white-space: nowrap; background: var(--text); color: var(--bg);
+    padding: 10px 18px; border-radius: 999px; font-size: 16px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; }
   .toast.show { opacity: 1; }
+  .toast:has(button) { padding: 8px 8px 8px 18px; }
+  .toast button { margin-left: 12px; padding: 10px 18px; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -74,6 +104,7 @@
   <header>
     <h1>Lasermåler</h1>
     <span id="status" class="status">Ikke tilkoblet</span>
+    <button id="openSettings" class="gear" type="button" aria-label="Innstillinger">⚙︎</button>
   </header>
 
   <div id="unsupported" class="notice hidden">
@@ -81,64 +112,56 @@
     På iPhone: åpne denne siden i appen <b>Bluefy</b> (gratis i App Store).
   </div>
 
-  <section class="card">
-    <div class="units mode" role="group" aria-label="Modus">
-      <button data-mode="normal">Vanlig</button>
-      <button data-mode="listverk">Listverk vinduer</button>
-    </div>
-    <div id="addrow" class="addrow hidden">
-      <span>Tillegg per måling: <b id="addValue"></b></span>
-      <button id="addEdit" type="button">Endre</button>
-    </div>
-    <div class="readout">
-      <div id="value" class="value">–</div>
-      <div id="sub" class="sub">Koble til laseren for å starte</div>
-    </div>
-    <div class="units" role="group" aria-label="Enhet">
-      <button data-unit="m">m</button>
-      <button data-unit="cm">cm</button>
-      <button data-unit="mm">mm</button>
-    </div>
-  </section>
+  <div id="banner" class="banner hidden" role="alert">
+    <span id="bannerText">Laser frakoblet – målinger kommer ikke inn</span>
+    <button id="bannerConnect" type="button">Koble til</button>
+  </div>
 
-  <section class="card">
+  <section id="connectCard" class="card">
     <button id="connect" class="primary">Koble til laser</button>
-    <button id="disconnect" class="ghost hidden" style="width:100%">Koble fra</button>
+  </section>
+
+  <div class="seg mode" role="group" aria-label="Modus">
+    <button data-mode="kutt">Kutt liste</button>
+    <button data-mode="listverk">Listverk vinduer</button>
+  </div>
+
+  <section id="readoutCard" class="card readout-card">
+    <div id="which" class="which"></div>
+    <div id="value" class="value">–</div>
+    <div id="sub" class="sub">Koble til laseren for å starte</div>
+    <div id="lvBadge" class="lv-badge hidden"></div>
   </section>
 
   <section class="card">
-    <div class="listhead"><h2>Historikk</h2><span id="count"></span></div>
-    <ul id="list"></ul>
-    <div id="empty" class="empty">Ingen målinger ennå.<br>Trykk på måleknappen på laseren.</div>
-    <div class="row" style="margin-top:12px">
-      <button id="share" class="ghost">Del / eksporter</button>
-      <button id="clear" class="danger">Slett alle</button>
+    <div class="listhead">
+      <h2>Økt<span id="left" class="left"></span></h2>
+      <button id="newSession" class="ghost" type="button">Ny økt</button>
     </div>
+    <ul id="list"></ul>
+    <div id="empty" class="empty">Ingen mål ennå.<br>Trykk på måleknappen på laseren.</div>
+    <button id="share" class="ghost" style="width:100%;margin-top:12px">Del / eksporter</button>
   </section>
 </main>
 
-<dialog id="edit">
-  <form method="dialog" id="editForm">
-    <h3>Navn på måling</h3>
-    <p id="editInfo"></p>
-    <input id="editName" type="text" placeholder="f.eks. Kjøkkenvegg" autocomplete="off" enterkeyhint="done">
-    <div class="row">
-      <button type="button" id="editDelete" class="danger">Slett</button>
-      <button type="button" id="editCancel" class="ghost">Avbryt</button>
-      <button type="submit" class="primary" style="width:auto">Lagre</button>
+<dialog id="settings">
+  <form method="dialog" id="settingsForm">
+    <h3>Innstillinger</h3>
+    <label>Enhet</label>
+    <div class="seg" role="group" aria-label="Enhet">
+      <button type="button" data-unit="m">m</button>
+      <button type="button" data-unit="cm">cm</button>
+      <button type="button" data-unit="mm">mm</button>
     </div>
-  </form>
-</dialog>
-
-<dialog id="addDialog">
-  <form method="dialog" id="addForm">
-    <h3>Tillegg for listverk vinduer</h3>
-    <p>Legges til hver måling i denne modusen. Standard er 1,4 cm.</p>
-    <input id="addInput" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="1,4">
+    <label for="addInput">Tillegg for listverk vinduer (cm)</label>
+    <div class="inline">
+      <input id="addInput" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="1,4">
+      <button type="button" id="addReset" class="ghost">Standard 1,4</button>
+    </div>
+    <p class="hint">Legges til hvert mål tatt i Listverk-modus. Mål som allerede er tatt beholder sitt tillegg.</p>
     <div class="row">
-      <button type="button" id="addReset" class="ghost">Standard (1,4)</button>
-      <button type="button" id="addCancel" class="ghost">Avbryt</button>
-      <button type="submit" class="primary" style="width:auto">Lagre</button>
+      <button type="button" id="disconnect" class="ghost hidden">Koble fra laser</button>
+      <button type="submit" class="primary">Ferdig</button>
     </div>
   </form>
 </dialog>
@@ -152,89 +175,123 @@
   const CHAR    = '00004301-0000-0041-5253-534f46540000';
   const SYNC    = new Uint8Array([0xC0, 0x55, 0x02, 0x01, 0x00, 0x1A]); // "send every measurement"
 
-  const STORE_KEY = 'glm50c.measurements.v1';
-  const UNIT_KEY  = 'glm50c.unit';
+  const SESSION_KEY = 'glm50c.session.v2', OLD_KEY = 'glm50c.measurements.v1';
+  const UNIT_KEY = 'glm50c.unit', ADD_KEY = 'glm50c.listverkAddCm', DEFAULT_ADD_CM = 1.4;
   const UNITS = { m: { f: 1, d: 3 }, cm: { f: 100, d: 1 }, mm: { f: 1000, d: 0 } };
 
   const $ = id => document.getElementById(id);
   const nf = {};
   const fmtNum = (v, d) => (nf[d] ||= new Intl.NumberFormat('nb-NO', { minimumFractionDigits: d, maximumFractionDigits: d })).format(v);
-  const fmtTime = t => new Date(t).toLocaleString('nb-NO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const fmtTime = t => new Date(t).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
 
-  // ---- State (kept only on this phone) ----
   const load = (k, fallback) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-  let items = load(STORE_KEY, []);          // newest first: { id, t, m, name }
-  let unit = load(UNIT_KEY, 'mm');
-  if (!UNITS[unit]) unit = 'mm';
 
-  // "Listverk vinduer" mode: a fixed addition (in cm) is added to each new measurement.
-  const MODE_KEY = 'glm50c.mode', ADD_KEY = 'glm50c.listverkAddCm', DEFAULT_ADD_CM = 1.4;
-  let mode = load(MODE_KEY, 'normal');
-  if (mode !== 'listverk') mode = 'normal';
-  let addCm = load(ADD_KEY, DEFAULT_ADD_CM);
-  if (!Number.isFinite(addCm) || addCm < 0) addCm = DEFAULT_ADD_CM;
+  // ---- State (kept only on this phone) ----
+  // Session: numbers count up from 1 and never change when a piece is deleted.
+  let session = load(SESSION_KEY, null);
+  if (!session) {
+    // One-time move from the earlier version (no numbers): number old measurements oldest-first.
+    const old = load(OLD_KEY, []).slice().sort((a, b) => a.t - b.t);
+    session = { nextNo: old.length + 1, items: old.map((i, n) => ({ id: i.id, no: n + 1, t: i.t, m: i.m, add: i.add || 0 })) };
+    save(SESSION_KEY, session);
+  }
+  let unit = load(UNIT_KEY, 'mm'); if (!UNITS[unit]) unit = 'mm';
+  let addCm = load(ADD_KEY, DEFAULT_ADD_CM); if (!Number.isFinite(addCm) || addCm < 0) addCm = DEFAULT_ADD_CM;
+  let mode = 'kutt';                 // always opens in Kutt liste, so the addition is never on by surprise
+  let showing = { kind: 'newest' };  // big number: newest measurement, or 'next' (lowest remaining) after a delete
 
+  const saveSession = () => save(SESSION_KEY, session);
+  const sorted = () => session.items.slice().sort((a, b) => a.no - b.no);
   const fmt = m => fmtNum(m * UNITS[unit].f, UNITS[unit].d);
-  // Addition: show at least 1 decimal in mm/cm so 1,4 cm never rounds to 14 mm ambiguously.
-  const fmtAdd = m => fmtNum(m * UNITS[unit].f, unit === 'm' ? 3 : 1);
-  const final = it => it.m + (it.add || 0);                    // what the user cares about
-  const rawInfo = it => it.add ? `Listverk: ${fmt(it.m)} + ${fmtAdd(it.add)} ${unit}` : '';
+  const final = it => it.m + (it.add || 0);
+  const rawInfo = it => it.add ? `Listverk: ${fmt(it.m)} + ${fmt(it.add)} ${unit}` : '';
 
   // ---- Rendering ----
-  function render() {
+  function render(flashId) {
     document.querySelectorAll('[data-unit]').forEach(b => b.setAttribute('aria-pressed', b.dataset.unit === unit));
     document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
-    $('addrow').classList.toggle('hidden', mode !== 'listverk');
-    $('addValue').textContent = '+' + fmtNum(addCm, 1) + ' cm';
-    const last = items[0];
+    const lv = mode === 'listverk';
+    $('readoutCard').classList.toggle('listverk', lv);
+    $('lvBadge').classList.toggle('hidden', !lv);
+    $('lvBadge').textContent = `+${fmtNum(addCm, 1)} cm på hvert mål`;
+
+    const list = sorted();
+    let shown = null, label = '';
+    if (showing.kind === 'newest') {
+      shown = session.items.reduce((a, b) => (!a || b.no > a.no ? b : a), null);
+      if (shown) label = '#' + shown.no;
+    } else {
+      shown = list[0] || null;
+      if (shown) label = 'Neste: #' + shown.no;
+    }
+    $('which').textContent = label;
+    $('which').classList.toggle('next', showing.kind === 'next');
     const valueEl = $('value');
-    if (last) {
-      valueEl.textContent = fmt(final(last));
+    if (shown) {
+      valueEl.textContent = fmt(final(shown));
       const u = document.createElement('small'); u.textContent = unit; valueEl.appendChild(u);
-      $('sub').textContent = [last.name, rawInfo(last), fmtTime(last.t)].filter(Boolean).join(' · ');
+      $('sub').textContent = [rawInfo(shown), fmtTime(shown.t)].filter(Boolean).join(' · ');
     } else {
       valueEl.textContent = '–';
-      $('sub').textContent = device && device.gatt.connected ? 'Trykk på måleknappen på laseren' : 'Koble til laseren for å starte';
+      $('sub').textContent = connected() ? 'Trykk på måleknappen på laseren' : 'Koble til laseren for å starte';
     }
-    const list = $('list');
-    list.replaceChildren(...items.map(it => {
-      const li = document.createElement('li');
-      li.dataset.id = it.id;
-      const name = document.createElement('div'); name.className = 'name';
-      const b = document.createElement('b');
-      b.textContent = it.name || 'Trykk for å gi navn';
-      if (!it.name) b.className = 'unnamed';
-      const time = document.createElement('time'); time.textContent = fmtTime(it.t);
-      name.append(b, time);
-      if (it.add) { const r = document.createElement('span'); r.className = 'raw'; r.textContent = rawInfo(it); name.append(r); }
+
+    $('list').replaceChildren(...list.map(it => {
+      const li = document.createElement('li'); if (it.add) li.className = 'lv';
+      const no = document.createElement('span'); no.className = 'no'; no.textContent = it.no;
+      const info = document.createElement('div'); info.className = 'info';
       const dist = document.createElement('span'); dist.className = 'dist'; dist.textContent = fmt(final(it)) + ' ' + unit;
-      li.append(name, dist);
+      const meta = document.createElement('span'); meta.className = 'meta';
+      meta.textContent = [rawInfo(it), fmtTime(it.t)].filter(Boolean).join(' · ');
+      info.append(dist, meta);
+      const del = document.createElement('button'); del.className = 'del'; del.type = 'button';
+      del.textContent = 'Slett'; del.dataset.id = it.id; del.setAttribute('aria-label', `Slett nummer ${it.no}`);
+      li.append(no, info, del);
+      if (it.id === flashId) li.classList.add('flash');
       return li;
     }));
-    $('empty').classList.toggle('hidden', items.length > 0);
-    $('count').textContent = items.length ? items.length + (items.length === 1 ? ' måling' : ' målinger') : '';
+    $('empty').classList.toggle('hidden', list.length > 0);
+    $('left').textContent = list.length ? ` · ${list.length} igjen` : '';
+    if (flashId) { valueEl.classList.remove('flash'); void valueEl.offsetWidth; valueEl.classList.add('flash'); }
   }
 
-  function setStatus(text, kind) {
-    const s = $('status'); s.textContent = text; s.className = 'status' + (kind ? ' ' + kind : '');
-  }
+  function setStatus(text, kind) { const s = $('status'); s.textContent = text; s.className = 'status' + (kind ? ' ' + kind : ''); }
 
-  function toast(msg) {
-    const t = $('toast'); t.textContent = msg; t.classList.add('show');
-    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2200);
+  function toast(msg, actionLabel, action) {
+    const t = $('toast'); t.textContent = msg;
+    if (actionLabel) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = actionLabel;
+      b.addEventListener('click', () => { t.classList.remove('show'); t.style.pointerEvents = 'none'; action(); });
+      t.appendChild(b);
+    }
+    t.style.pointerEvents = actionLabel ? 'auto' : 'none';
+    t.classList.add('show');
+    clearTimeout(toast.h);
+    toast.h = setTimeout(() => { t.classList.remove('show'); t.style.pointerEvents = 'none'; }, actionLabel ? 5000 : 2200);
   }
 
   function addMeasurement(m) {
-    const add = mode === 'listverk' ? addCm / 100 : 0;   // locked in at the time of measuring
-    items.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), m, add, name: '' });
-    save(STORE_KEY, items);
-    render();
-    if (navigator.vibrate) navigator.vibrate(30);
+    const add = mode === 'listverk' ? addCm / 100 : 0;   // locked in when measured
+    const it = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), no: session.nextNo++, t: Date.now(), m, add };
+    session.items.push(it); saveSession();
+    showing = { kind: 'newest' };
+    render(it.id);
   }
 
   // ---- Bluetooth ----
-  let device = null, characteristic = null, userDisconnect = false, retryTimer = null, retries = 0;
+  let device = null, characteristic = null, userDisconnect = false, retryTimer = null, retries = 0, wakeLock = null;
+  const connected = () => !!(device && device.gatt.connected && characteristic);
+
+  async function keepAwake(on) {
+    try {
+      if (on && 'wakeLock' in navigator && document.visibilityState === 'visible' && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+    } catch { wakeLock = null; }   // not supported in this browser: ignore
+  }
+  document.addEventListener('visibilitychange', () => { if (connected()) keepAwake(true); });
 
   function onValue(e) {
     const v = e.target.value;
@@ -242,6 +299,12 @@
       const m = v.getFloat32(7, true);
       if (Number.isFinite(m) && m > 0 && m < 100) addMeasurement(m);
     }
+  }
+
+  function showConnected(isConnected) {
+    $('connectCard').classList.toggle('hidden', isConnected);
+    $('disconnect').classList.toggle('hidden', !isConnected);
+    if (isConnected) $('banner').classList.add('hidden');
   }
 
   async function setup() {
@@ -256,33 +319,33 @@
     else await characteristic.writeValue(SYNC);
     retries = 0;
     setStatus('Tilkoblet', 'ok');
-    $('connect').classList.add('hidden');
-    $('disconnect').classList.remove('hidden');
+    showConnected(true);
+    keepAwake(true);
     render();
-  }
-
-  function showConnectButton(label) {
-    $('connect').textContent = label;
-    $('connect').classList.remove('hidden');
-    $('disconnect').classList.add('hidden');
   }
 
   function onDisconnected() {
     characteristic = null;
-    if (userDisconnect) { setStatus('Ikke tilkoblet'); showConnectButton('Koble til laser'); render(); return; }
-    // Laser went to sleep or out of range: try again quietly for a while.
+    keepAwake(false);
+    if (userDisconnect) {
+      setStatus('Ikke tilkoblet'); showConnected(false); $('banner').classList.add('hidden'); render(); return;
+    }
+    // Laser went to sleep or out of range: warn loudly, and quietly try again for a while.
+    $('connectCard').classList.add('hidden');
+    $('banner').classList.remove('hidden');
     if (retries < 12) {
       retries++;
-      setStatus('Frakoblet – prøver igjen…', 'warn');
+      setStatus('Frakoblet', 'bad');
+      $('bannerText').textContent = 'Laser frakoblet – målinger kommer ikke inn. Prøver igjen…';
       clearTimeout(retryTimer);
       retryTimer = setTimeout(() => setup().catch(onDisconnected), 4000);
     } else {
       setStatus('Frakoblet', 'bad');
-      showConnectButton('Koble til igjen');
+      $('bannerText').textContent = 'Laser frakoblet – målinger kommer ikke inn';
     }
   }
 
-  $('connect').addEventListener('click', async () => {
+  async function connect() {
     userDisconnect = false; retries = 0; clearTimeout(retryTimer);
     try {
       if (!device) {
@@ -294,87 +357,83 @@
       }
       await setup();
     } catch (err) {
-      if (err && err.name === 'NotFoundError') { setStatus('Ikke tilkoblet'); return; } // user closed the picker
+      if (err && err.name === 'NotFoundError') { setStatus('Ikke tilkoblet'); return; } // picker closed
       console.error(err);
       setStatus('Kunne ikke koble til', 'bad');
-      showConnectButton('Prøv igjen');
-      toast('Sjekk at laseren er på og Bluetooth er slått på i den');
+      $('connect').textContent = 'Prøv igjen';
+      toast('Sjekk at laseren er på og har Bluetooth slått på');
     }
-  });
-
+  }
+  $('connect').addEventListener('click', connect);
+  $('bannerConnect').addEventListener('click', connect);
   $('disconnect').addEventListener('click', () => {
     userDisconnect = true; clearTimeout(retryTimer);
     if (device && device.gatt.connected) device.gatt.disconnect(); else onDisconnected();
+    $('settings').close();
   });
 
-  // ---- Units ----
+  // ---- Mode ----
+  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+    mode = b.dataset.mode; render();
+    toast(mode === 'listverk' ? `Listverk vinduer: +${fmtNum(addCm, 1)} cm på hvert mål` : 'Kutt liste: ingen tillegg');
+  }));
+
+  // ---- Delete one piece (numbers never change), undo for 5 s ----
+  $('list').addEventListener('click', e => {
+    const btn = e.target.closest('button.del'); if (!btn) return;
+    const idx = session.items.findIndex(i => i.id === btn.dataset.id); if (idx < 0) return;
+    const [gone] = session.items.splice(idx, 1);
+    saveSession();
+    const prevShowing = showing;
+    showing = { kind: 'next' };
+    render();
+    toast(`Slettet #${gone.no}`, 'Angre', () => {
+      session.items.push(gone); saveSession(); showing = prevShowing; render();
+    });
+  });
+
+  // ---- New session: clear list, numbering restarts at 1 ----
+  $('newSession').addEventListener('click', () => {
+    const left = session.items.length;
+    if (left && !confirm(`Starte ny økt?\n${left} mål er ikke slettet og blir fjernet. Nummer starter på 1 igjen.`)) return;
+    const previous = session;
+    session = { nextNo: 1, items: [] }; saveSession();
+    showing = { kind: 'newest' }; render();
+    if (left) toast('Ny økt startet', 'Angre', () => { session = previous; saveSession(); render(); });
+    else toast('Ny økt startet – nummer starter på 1');
+  });
+
+  // ---- Settings ----
+  $('openSettings').addEventListener('click', () => { $('addInput').value = fmtNum(addCm, 1); $('settings').showModal(); });
   document.querySelectorAll('[data-unit]').forEach(b => b.addEventListener('click', () => {
     unit = b.dataset.unit; save(UNIT_KEY, unit); render();
   }));
-
-  // ---- Mode + addition setting ----
-  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
-    mode = b.dataset.mode; save(MODE_KEY, mode); render();
-    toast(mode === 'listverk' ? `Listverk vinduer: +${fmtNum(addCm, 1)} cm på hver måling` : 'Vanlig måling');
-  }));
-  $('addEdit').addEventListener('click', () => {
-    $('addInput').value = fmtNum(addCm, 1);
-    $('addDialog').showModal();
-    setTimeout(() => $('addInput').select(), 50);
-  });
   $('addReset').addEventListener('click', () => { $('addInput').value = fmtNum(DEFAULT_ADD_CM, 1); });
-  $('addCancel').addEventListener('click', () => $('addDialog').close());
-  $('addForm').addEventListener('submit', e => {
+  $('settingsForm').addEventListener('submit', e => {
     const v = parseFloat($('addInput').value.replace(/\s/g, '').replace(',', '.'));
-    if (!Number.isFinite(v) || v < 0 || v > 100) { e.preventDefault(); toast('Skriv et tall i cm, f.eks. 1,4'); return; }
-    addCm = Math.round(v * 100) / 100; save(ADD_KEY, addCm); render();
-    toast(`Tillegg satt til ${fmtNum(addCm, 1)} cm`);
-  });
-
-  // ---- Edit / name / delete ----
-  let editing = null;
-  $('list').addEventListener('click', e => {
-    const li = e.target.closest('li'); if (!li) return;
-    editing = items.find(i => i.id === li.dataset.id); if (!editing) return;
-    $('editInfo').textContent = [fmt(final(editing)) + ' ' + unit, rawInfo(editing), fmtTime(editing.t)].filter(Boolean).join(' · ');
-    $('editName').value = editing.name || '';
-    $('edit').showModal();
-    setTimeout(() => $('editName').focus(), 50);
-  });
-  $('editForm').addEventListener('submit', () => {
-    if (editing) { editing.name = $('editName').value.trim(); save(STORE_KEY, items); render(); }
-  });
-  $('editCancel').addEventListener('click', () => $('edit').close());
-  $('editDelete').addEventListener('click', () => {
-    if (editing) { items = items.filter(i => i !== editing); save(STORE_KEY, items); render(); }
-    $('edit').close();
-  });
-
-  $('clear').addEventListener('click', () => {
-    if (!items.length) return;
-    if (confirm('Slette alle ' + items.length + ' målinger? Dette kan ikke angres.')) { items = []; save(STORE_KEY, items); render(); }
+    if (!Number.isFinite(v) || v < 0 || v > 100) { e.preventDefault(); toast('Skriv tillegget i cm, f.eks. 1,4'); return; }
+    const newAdd = Math.round(v * 100) / 100;
+    if (newAdd !== addCm) { addCm = newAdd; save(ADD_KEY, addCm); toast(`Tillegg satt til ${fmtNum(addCm, 1)} cm`); }
+    render();
   });
 
   // ---- Share / export ----
   function csv() {
     const pad = n => String(n).padStart(2, '0');
     const iso = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
-    const q = s => /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    const rows = [`Tid;Navn;Modus;Målt (${unit});Tillegg (${unit});Avstand (${unit})`,
-      ...[...items].reverse().map(i => [iso(i.t), q(i.name || ''), i.add ? 'Listverk vinduer' : 'Vanlig', fmt(i.m), i.add ? fmtAdd(i.add) : '', fmt(final(i))].join(';'))];
+    const rows = [`Nr;Tid;Modus;Målt (${unit});Tillegg (${unit});Avstand (${unit})`,
+      ...sorted().map(i => [i.no, iso(i.t), i.add ? 'Listverk vinduer' : 'Kutt liste', fmt(i.m), i.add ? fmt(i.add) : '', fmt(final(i))].join(';'))];
     return '﻿' + rows.join('\r\n');
   }
-  function text() {
-    return [...items].reverse().map(i => `${i.name || 'Uten navn'}: ${fmt(final(i))} ${unit}` + (i.add ? ` (${rawInfo(i)})` : '')).join('\n');
-  }
+  const text = () => sorted().map(i => `#${i.no}: ${fmt(final(i))} ${unit}` + (i.add ? ` (${rawInfo(i)})` : '')).join('\n');
   $('share').addEventListener('click', async () => {
-    if (!items.length) { toast('Ingen målinger å dele'); return; }
+    if (!session.items.length) { toast('Ingen mål å dele'); return; }
     const d = new Date();
-    const name = `malinger-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.csv`;
+    const name = `kuttliste-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.csv`;
     const file = new File([csv()], name, { type: 'text/csv' });
     try {
-      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Målinger' }); return; }
-      if (navigator.share) { await navigator.share({ title: 'Målinger', text: text() }); return; }
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Kutt liste' }); return; }
+      if (navigator.share) { await navigator.share({ title: 'Kutt liste', text: text() }); return; }
     } catch (err) { if (err && err.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(text()); toast('Kopiert til utklippstavlen'); return; } catch {}
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
@@ -386,7 +445,7 @@
     $('unsupported').classList.remove('hidden');
     $('connect').disabled = true; $('connect').style.opacity = .5;
   }
-  // Test hook: open with ?demo to add fake measurements by tapping the readout.
+  // Test hook: open with ?demo to add fake measurements by tapping the big number.
   if (new URLSearchParams(location.search).has('demo')) {
     $('value').addEventListener('click', () => addMeasurement(0.3 + Math.random() * 4));
   }
