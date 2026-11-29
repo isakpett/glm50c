@@ -111,6 +111,29 @@
   li .meta { display: block; color: var(--muted); font-size: 13px; }
   li .mark { display: block; font-size: 20px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
   li .mark small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.2; margin-top: 2px; }
+  li[data-id] .info { cursor: pointer; }
+  .saw-open { background: var(--text); color: var(--bg); font-weight: 700; }
+
+  /* Saw view: full screen, readable from a distance */
+  .saw { position: fixed; inset: 0; z-index: 5; background: var(--bg); display: flex; flex-direction: column;
+    padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 16px); }
+  .saw-top { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-weight: 600; font-size: 17px; }
+  .saw-top button { width: 52px; height: 52px; padding: 0; font-size: 24px; background: var(--chip); color: var(--text); }
+  .saw-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; }
+  .saw-no { font-size: clamp(40px, 12vw, 64px); font-weight: 800; color: var(--muted); }
+  .saw-len { font-size: clamp(64px, 22vw, 130px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .saw-len small { font-size: .32em; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
+  .saw-raw { color: var(--muted); font-size: 16px; min-height: 22px; }
+  .saw-mark { font-size: clamp(30px, 9vw, 48px); font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .saw-mark small { display: block; font-size: 16px; color: var(--muted); font-weight: 600; }
+  .saw-next { margin-top: 18px; padding: 10px 16px; border-radius: 12px; background: var(--chip); color: var(--muted); font-size: 18px; font-weight: 600; }
+  .saw-cut { width: 100%; min-height: 120px; font-size: 34px; font-weight: 800; background: var(--bad); color: #fff; border-radius: 22px; }
+  .saw-cut:active { transform: scale(0.98); }
+  .saw-cut:disabled { opacity: .4; }
+  body.saw-open-body { overflow: hidden; }
+  /* In saw view the undo bar goes to the top, so it never covers the Kuttet button */
+  body.saw-open-body .toast { bottom: auto; top: calc(env(safe-area-inset-top) + 72px); }
+
   .run-toggle { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--chip); color: var(--text);
     font-weight: 600; margin-bottom: 8px; padding: 12px 14px; }
   .run-toggle small { color: var(--muted); font-weight: 400; margin-left: 4px; }
@@ -222,6 +245,10 @@
       <span class="sw" aria-hidden="true"></span>
       <span>Fortløpende mål <small id="runInfo"></small></span>
     </button>
+    <div class="row" style="margin:0 0 8px">
+      <button id="addManual" class="ghost" type="button">+ Legg til mål</button>
+      <button id="openSaw" class="saw-open" type="button">Sagvisning</button>
+    </div>
     <ul id="list"></ul>
     <div id="empty" class="empty">Ingen mål ennå.<br>Trykk på måleknappen på laseren.</div>
     <button id="share" class="ghost" style="width:100%;margin-top:12px">Del / eksporter</button>
@@ -252,6 +279,34 @@
     <div class="row">
       <button type="button" id="disconnect" class="ghost hidden">Koble fra laser</button>
       <button type="submit" class="primary">Ferdig</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="saw" class="saw hidden" role="dialog" aria-label="Sagvisning">
+  <div class="saw-top">
+    <span id="sawLeft"></span>
+    <button id="sawClose" type="button" aria-label="Lukk sagvisning">✕</button>
+  </div>
+  <div id="sawBody" class="saw-body">
+    <div id="sawNo" class="saw-no"></div>
+    <div id="sawLen" class="saw-len"></div>
+    <div id="sawRaw" class="saw-raw"></div>
+    <div id="sawMark" class="saw-mark"></div>
+    <div id="sawNext" class="saw-next"></div>
+  </div>
+  <button id="sawCut" class="saw-cut" type="button">Kuttet</button>
+</div>
+
+<dialog id="measureDialog">
+  <form method="dialog" id="measureForm">
+    <h3 id="mdTitle">Legg til mål</h3>
+    <label for="mdInput" id="mdLabel">Lengde</label>
+    <input id="mdInput" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done">
+    <p id="mdHint" class="hint"></p>
+    <div class="row">
+      <button type="button" id="mdCancel" class="ghost">Avbryt</button>
+      <button type="submit" class="primary">Lagre</button>
     </div>
   </form>
 </dialog>
@@ -355,6 +410,7 @@
 
     $('list').replaceChildren(...list.map(it => {
       const li = document.createElement('li'); if (it.add) li.className = 'lv';
+      li.dataset.id = it.id;
       const no = document.createElement('span'); no.className = 'no'; no.textContent = it.no;
       const info = document.createElement('div'); info.className = 'info';
       const dist = document.createElement('span'); dist.className = 'dist'; dist.textContent = fmt(final(it)) + ' ' + unit;
@@ -376,6 +432,7 @@
     }));
     $('empty').classList.toggle('hidden', list.length > 0);
     $('left').textContent = list.length ? ` · ${list.length} igjen` : '';
+    if (!$('saw').classList.contains('hidden')) renderSaw(list, marks);
     if (flashId) { valueEl.classList.remove('flash'); void valueEl.offsetWidth; valueEl.classList.add('flash'); }
   }
 
@@ -597,17 +654,84 @@
   $('spG').addEventListener('input', e => { sp.g = parseLen(e.target.value); saveSp(); renderSpacing(); });
 
   // ---- Delete one piece (numbers never change), undo for 5 s ----
-  $('list').addEventListener('click', e => {
-    const btn = e.target.closest('button.del'); if (!btn) return;
-    const idx = session.items.findIndex(i => i.id === btn.dataset.id); if (idx < 0) return;
+  function deleteItem(id, verb = 'Slettet') {
+    const idx = session.items.findIndex(i => i.id === id); if (idx < 0) return;
     const [gone] = session.items.splice(idx, 1);
     saveSession();
     const prevShowing = showing;
     showing = { kind: 'next' };
     render();
-    toast(`Slettet #${gone.no}`, 'Angre', () => {
+    toast(`${verb} #${gone.no}`, 'Angre', () => {
       session.items.push(gone); saveSession(); showing = prevShowing; render();
     });
+  }
+  $('list').addEventListener('click', e => {
+    const btn = e.target.closest('button.del');
+    if (btn) { deleteItem(btn.dataset.id); return; }
+    const li = e.target.closest('li[data-id]');
+    if (li) openMeasureDialog(li.dataset.id);          // tap a row to edit its length
+  });
+
+  // ---- Type a measurement by hand, or edit one (tap the row) ----
+  let editingId = null;
+  function openMeasureDialog(id) {
+    editingId = id || null;
+    const it = id ? session.items.find(i => i.id === id) : null;
+    if (id && !it) return;
+    $('mdTitle').textContent = it ? `Endre #${it.no}` : 'Legg til mål';
+    $('mdLabel').textContent = `${it && it.add ? 'Målt lengde' : 'Lengde'} (${unit})`;
+    $('mdInput').value = it ? fmt(it.m) : '';
+    $('mdHint').textContent = it
+      ? (it.add ? `Tillegget på ${fmt(it.add)} ${unit} beholdes og legges til. Nummeret endres ikke.` : 'Nummeret endres ikke.')
+      : (mode === 'listverk' ? `Listverk vinduer: +${fmtNum(addCm, 1)} cm legges til, som ved laser-mål.` : `Får nummer #${session.nextNo}.`);
+    $('measureDialog').showModal();
+    setTimeout(() => $('mdInput').select(), 50);
+  }
+  $('addManual').addEventListener('click', () => openMeasureDialog(null));
+  $('mdCancel').addEventListener('click', () => $('measureDialog').close());
+  $('measureForm').addEventListener('submit', e => {
+    const m = parseLen($('mdInput').value);
+    if (m == null || m <= 0 || m > 100) { e.preventDefault(); toast(`Skriv lengden i ${unit}`); return; }
+    if (editingId) {
+      const it = session.items.find(i => i.id === editingId);
+      if (it) { it.m = m; saveSession(); render(); toast(`#${it.no} endret til ${fmt(final(it))} ${unit}`); }
+    } else {
+      addMeasurement(m);                                   // exactly like a laser measurement
+    }
+  });
+
+  // ---- Saw view ----
+  function renderSaw(list, marks) {
+    const [cur, next] = list;
+    $('sawLeft').textContent = list.length ? `${list.length} igjen` : '';
+    $('sawCut').disabled = !cur;
+    if (!cur) {
+      $('sawNo').textContent = ''; $('sawLen').textContent = 'Alt kuttet ✓';
+      $('sawRaw').textContent = ''; $('sawMark').textContent = ''; $('sawNext').classList.add('hidden');
+      return;
+    }
+    $('sawNo').textContent = '#' + cur.no;
+    $('sawLen').textContent = fmt(final(cur));
+    const u = document.createElement('small'); u.textContent = unit; $('sawLen').appendChild(u);
+    $('sawRaw').textContent = rawInfo(cur);
+    $('sawMark').replaceChildren();
+    if (marks) {
+      const s = document.createElement('small'); s.textContent = 'Merk ved';
+      $('sawMark').append(s, fmt(marks.get(cur.id)) + ' ' + unit);
+    }
+    $('sawNext').classList.toggle('hidden', !next);
+    if (next) $('sawNext').textContent = `Deretter: #${next.no} · ${fmt(final(next))} ${unit}` +
+      (marks ? ` · merk ved ${fmt(marks.get(next.id))}` : '');
+  }
+  $('openSaw').addEventListener('click', () => {
+    $('saw').classList.remove('hidden'); document.body.classList.add('saw-open-body'); render();
+  });
+  $('sawClose').addEventListener('click', () => {
+    $('saw').classList.add('hidden'); document.body.classList.remove('saw-open-body'); render();
+  });
+  $('sawCut').addEventListener('click', () => {
+    const cur = sorted()[0]; if (cur) deleteItem(cur.id, 'Kuttet');
+    if (navigator.vibrate) navigator.vibrate(20);
   });
 
   // ---- New session: clear list, numbering restarts at 1 ----
