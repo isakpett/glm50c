@@ -15,14 +15,14 @@
     --chip: #eef0f3; --flash: #fde68a;
     --lv-bg: #fff4e0; --lv-line: #f59e0b; --lv-text: #92400e; --lv-badge: #f59e0b; --lv-badge-text: #1c1300;
     --sp: #0f766e; --sp-text: #ffffff; --sp-bg: #e6f6f4;
-    --go: #15803d;
+    --go: #15803d; --ce: #7c3aed;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #0f1115; --card: #181b21; --text: #f2f3f5; --muted: #9aa1ac; --line: #2a2e36;
       --accent: #3b8eea; --accent-text: #ffffff; --ok: #4ade80; --warn: #fbbf24; --bad: #ef4444; --chip: #23272f; --flash: #4a3b0a;
       --lv-bg: #2a1f0b; --lv-line: #f59e0b; --lv-text: #fcd34d; --lv-badge: #f59e0b; --lv-badge-text: #1c1300;
       --sp: #2dd4bf; --sp-text: #04201d; --sp-bg: #0d2624;
-      --go: #16a34a; }
+      --go: #16a34a; --ce: #a78bfa; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
@@ -63,7 +63,32 @@
   .mode button[data-mode="kutt"][aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
   .mode button[data-mode="listverk"][aria-pressed="true"] { background: var(--lv-badge); color: var(--lv-badge-text); }
   .mode button[data-mode="avstand"][aria-pressed="true"] { background: var(--sp); color: var(--sp-text); }
-  .mode button { padding: 9px 4px; font-size: 15px; line-height: 1.15; }
+  .mode button[data-mode="senter"][aria-pressed="true"] { background: var(--ce); color: #fff; }
+  /* Mode row: swipe sideways when there are more modes than fit */
+  .mode { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; }
+  .mode::-webkit-scrollbar { display: none; }
+  .mode button { flex: 1 0 auto; padding: 10px 14px; font-size: 15px; line-height: 1.15; white-space: nowrap; scroll-snap-align: start; }
+  body[data-mode="senter"] { --mode: var(--ce); }
+
+  /* Senter */
+  .ce-card { border: 2px solid var(--ce); }
+  .ce-card h2 { font-size: 18px; margin: 0 0 4px; }
+  .ce-card .hint { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+  .ce-result { text-align: center; background: var(--chip); border-radius: 14px; padding: 14px; }
+  .ce-result .lbl { color: var(--muted); font-weight: 600; }
+  .ce-result .gap { font-size: clamp(56px, 18vw, 88px); font-weight: 800; color: var(--ce); font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .ce-result .gap small { font-size: .35em; color: var(--muted); margin-left: 4px; }
+
+  /* Egne moduser (custom) */
+  .readout-card.custom { background: var(--card); border: 2px solid var(--cm); }
+  .readout-card.custom .lv-badge { background: var(--cm); color: #fff; }
+  .custom-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+  .custom-row { display: flex; gap: 6px; align-items: center; }
+  .custom-row .dot { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+  .custom-row input { width: auto; min-width: 0; padding: 10px; font-size: 16px; }
+  .custom-row input.cname { flex: 2; }
+  .custom-row input.cadd { flex: 1; text-align: right; }
+  .custom-row button { flex: none; width: 44px; height: 44px; padding: 0; background: var(--chip); color: var(--bad); font-size: 18px; }
 
   /* Lik avstand */
   .sp-card { border: 2px solid var(--sp); }
@@ -213,10 +238,11 @@
       <span id="status" class="status">Ikke tilkoblet</span>
       <button id="openSettings" class="gear" type="button" aria-label="Innstillinger">⚙︎</button>
     </div>
-    <div class="seg mode" role="group" aria-label="Modus">
+    <div id="modeRow" class="seg mode" role="group" aria-label="Modus">
       <button data-mode="kutt">Kutt liste</button>
       <button data-mode="listverk">Listverk vinduer</button>
-      <button data-mode="avstand">Lik avstand</button>
+      <button data-mode="avstand" id="modeAvstand">Lik avstand</button>
+      <button data-mode="senter">Senter</button>
     </div>
   </header>
 
@@ -269,6 +295,17 @@
     <ul id="spMarks" class="marks"></ul>
   </section>
 
+  <section id="senterCard" class="card ce-card hidden">
+    <h2>Senter</h2>
+    <p class="hint">Mål lengden med laseren (eller skriv den inn). Appen viser midten.</p>
+    <label class="field"><span>Lengde (<i class="u"></i>)</span>
+      <input id="ceL" class="big" type="text" inputmode="decimal" autocomplete="off" placeholder="Mål med laseren"></label>
+    <div class="ce-result">
+      <div class="lbl">Midten</div>
+      <div id="ceMid" class="gap">–</div>
+    </div>
+  </section>
+
   <section id="readoutCard" class="card readout-card">
     <div id="which" class="which"></div>
     <div id="value" class="value">–</div>
@@ -318,6 +355,10 @@
       <button type="button" id="addReset" class="ghost">Standard 1,4</button>
     </div>
     <p class="hint">Legges til hvert mål tatt i Listverk-modus. Mål som allerede er tatt beholder sitt tillegg.</p>
+    <label>Egne moduser</label>
+    <div id="customList" class="custom-list"></div>
+    <button type="button" id="addCustom" class="ghost" style="width:100%">+ Ny modus</button>
+    <p class="hint">Navn og tillegg i cm. Bruk minus for fradrag, f.eks. −0,2. Vises i modusraden øverst.</p>
     <label for="kerfInput">Sagblad-tykkelse (mm)</label>
     <div class="inline">
       <input id="kerfInput" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="3">
@@ -367,7 +408,7 @@
 <script>
 (() => {
   // ---- Version: bump on every upload so the phone shows which one it is running ----
-  const APP_VERSION = '10', APP_DATE = '29.11.2026';
+  const APP_VERSION = '11', APP_DATE = '29.11.2026';
   document.getElementById('versionFooter').textContent = `Versjon ${APP_VERSION} · ${APP_DATE}`;
   document.getElementById('versionSettings').textContent = `Lasermåler versjon ${APP_VERSION} (${APP_DATE})`;
 
@@ -430,24 +471,61 @@
   const sorted = () => session.items.slice().sort((a, b) => a.no - b.no);
   const fmt = m => fmtNum(m * UNITS[unit].f, UNITS[unit].d);
   const final = it => it.m + (it.add || 0);
-  const rawInfo = it => it.add ? `Listverk: ${fmt(it.m)} + ${fmt(it.add)} ${unit}` : '';
+  const rawInfo = it => it.add
+    ? `${it.tag || 'Listverk'}: ${fmt(it.m)} ${it.add < 0 ? '−' : '+'} ${fmt(Math.abs(it.add))} ${unit}` : '';
+  const signedCm = cm => `${cm < 0 ? '−' : '+'}${fmtNum(Math.abs(cm), 1)} cm`;
+
+  // ---- Egne moduser: { id, name, addCm, color }; mode id is 'c:<id>' ----
+  const CUSTOM_KEY = 'glm50c.customModes';
+  const PALETTE = ['#8b5cf6', '#ec4899', '#0891b2', '#65a30d', '#e11d48', '#a16207'];
+  let customModes = load(CUSTOM_KEY, []);
+  if (!Array.isArray(customModes)) customModes = [];
+  const saveCustom = () => save(CUSTOM_KEY, customModes);
+  const customOf = m => typeof m === 'string' && m.startsWith('c:') ? customModes.find(c => 'c:' + c.id === m) : null;
+  // What the current mode adds to each new measurement (metres), and what to tag it with.
+  function modeAdd() {
+    if (mode === 'listverk') return { add: addCm / 100, label: 'Listverk vinduer', cm: addCm };
+    const c = customOf(mode);
+    if (c) return { add: c.addCm / 100, label: c.name, cm: c.addCm, tag: c.name, color: c.color };
+    return { add: 0, label: 'Kutt liste', cm: 0 };
+  }
+  function renderModeButtons() {
+    document.querySelectorAll('#modeRow .custom-mode').forEach(b => b.remove());
+    customModes.forEach(c => {
+      const b = document.createElement('button');
+      b.className = 'custom-mode'; b.dataset.mode = 'c:' + c.id; b.textContent = c.name || 'Uten navn';
+      b.style.setProperty('--cm', c.color);
+      $('modeRow').insertBefore(b, $('modeAvstand'));
+    });
+  }
 
   // ---- Rendering ----
   function render(flashId) {
     document.querySelectorAll('[data-unit]').forEach(b => b.setAttribute('aria-pressed', b.dataset.unit === unit));
-    document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
-    const avstand = mode === 'avstand';
-    document.body.dataset.mode = mode;
-    $('bottomBar').classList.toggle('hidden', avstand);
-    document.body.classList.toggle('has-bottombar', !avstand);
+    if (mode.startsWith('c:') && !customOf(mode)) mode = 'kutt';     // its custom mode was deleted
+    document.querySelectorAll('[data-mode]').forEach(b => {
+      const on = b.dataset.mode === mode;
+      b.setAttribute('aria-pressed', on);
+      if (b.classList.contains('custom-mode')) { b.style.background = on ? b.style.getPropertyValue('--cm') : ''; b.style.color = on ? '#fff' : ''; }
+    });
+    const avstand = mode === 'avstand', senter = mode === 'senter', tool = avstand || senter;
+    const custom = customOf(mode);
+    document.body.dataset.mode = custom ? 'custom' : mode;
+    if (custom) document.body.style.setProperty('--mode', custom.color); else document.body.style.removeProperty('--mode');
+    $('bottomBar').classList.toggle('hidden', tool);
+    document.body.classList.toggle('has-bottombar', !tool);
     $('spacingCard').classList.toggle('hidden', !avstand);
-    $('readoutCard').classList.toggle('hidden', avstand);
-    $('listCard').classList.toggle('hidden', avstand);
+    $('senterCard').classList.toggle('hidden', !senter);
+    $('readoutCard').classList.toggle('hidden', tool);
+    $('listCard').classList.toggle('hidden', tool);
     if (avstand) renderSpacing();
-    const lv = mode === 'listverk';
+    if (senter) renderSenter();
+    const lv = mode === 'listverk', ma = modeAdd();
     $('readoutCard').classList.toggle('listverk', lv);
-    $('lvBadge').classList.toggle('hidden', !lv);
-    $('lvBadge').textContent = `+${fmtNum(addCm, 1)} cm på hvert mål`;
+    $('readoutCard').classList.toggle('custom', !!custom);
+    if (custom) $('readoutCard').style.setProperty('--cm', custom.color); else $('readoutCard').style.removeProperty('--cm');
+    $('lvBadge').classList.toggle('hidden', !(lv || custom));
+    $('lvBadge').textContent = `${signedCm(ma.cm)} på hvert mål`;
 
     const list = sorted();
     const marks = runOn ? runningMarks(list) : null;
@@ -478,9 +556,10 @@
     }
 
     $('list').replaceChildren(...list.map(it => {
-      const li = document.createElement('li'); if (it.add) li.className = 'lv';
+      const li = document.createElement('li'); if (it.add && !it.tag) li.className = 'lv';
       li.dataset.id = it.id;
       const no = document.createElement('span'); no.className = 'no'; no.textContent = it.no;
+      if (it.tagColor) { no.style.background = it.tagColor; no.style.color = '#fff'; }
       const info = document.createElement('div'); info.className = 'info';
       const dist = document.createElement('span'); dist.className = 'dist'; dist.textContent = fmt(final(it)) + ' ' + unit;
       const meta = document.createElement('span'); meta.className = 'meta';
@@ -602,8 +681,14 @@
       const el = $('spL'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
       return;
     }
-    const add = mode === 'listverk' ? addCm / 100 : 0;   // locked in when measured
-    const it = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), no: session.nextNo++, t: Date.now(), m, add };
+    if (mode === 'senter') {                          // laser fills the length; nothing goes into the Kutt liste
+      ce.L = m; save(CE_KEY, ce); $('ceL').value = fmtSp(m); renderSenter();
+      const el = $('ceL'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+      return;
+    }
+    const ma = modeAdd();                              // addition is locked in when measured
+    const it = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), no: session.nextNo++, t: Date.now(), m, add: ma.add };
+    if (ma.tag) { it.tag = ma.tag; it.tagColor = ma.color; }
     session.items.push(it); saveSession();
     showing = { kind: 'newest' };
     render(it.id);
@@ -702,14 +787,61 @@
     $('settings').close();
   });
 
-  // ---- Mode ----
-  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+  // ---- Mode (one listener for the whole row, so custom buttons work too) ----
+  $('modeRow').addEventListener('click', e => {
+    const b = e.target.closest('[data-mode]'); if (!b) return;
     mode = b.dataset.mode;
     if (mode === 'avstand') fillSpacingInputs();
+    if (mode === 'senter') $('ceL').value = ce.L ? fmtSp(ce.L) : '';
     render();
-    toast(mode === 'listverk' ? `Listverk vinduer: +${fmtNum(addCm, 1)} cm på hvert mål`
-        : mode === 'avstand' ? 'Lik avstand: neste mål blir lengden' : 'Kutt liste: ingen tillegg');
-  }));
+    b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const ma = modeAdd();
+    toast(mode === 'avstand' ? 'Lik avstand: neste mål blir lengden'
+        : mode === 'senter' ? 'Senter: neste mål blir lengden'
+        : mode === 'kutt' ? 'Kutt liste: ingen tillegg' : `${ma.label}: ${signedCm(ma.cm)} på hvert mål`);
+  });
+
+  // ---- Senter: shows the middle of a length ----
+  const CE_KEY = 'glm50c.senter';
+  let ce = Object.assign({ L: null }, load(CE_KEY, {}));
+  function renderSenter() {
+    document.querySelectorAll('#senterCard .u').forEach(e => { e.textContent = unit; });
+    if (!ce.L || ce.L <= 0) { $('ceMid').textContent = '–'; return; }
+    $('ceMid').textContent = fmtSp(ce.L / 2);
+    const u = document.createElement('small'); u.textContent = unit; $('ceMid').appendChild(u);
+  }
+  $('ceL').addEventListener('input', e => { ce.L = parseLen(e.target.value); save(CE_KEY, ce); renderSenter(); });
+
+  // ---- Egne moduser editor (in ⚙︎) ----
+  function renderCustomEditor() {
+    $('customList').replaceChildren(...customModes.map(c => {
+      const row = document.createElement('div'); row.className = 'custom-row';
+      const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = c.color;
+      const name = document.createElement('input'); name.className = 'cname'; name.type = 'text'; name.value = c.name;
+      name.placeholder = 'Navn'; name.setAttribute('aria-label', 'Navn på modus');
+      const add = document.createElement('input'); add.className = 'cadd'; add.type = 'text'; add.inputMode = 'text';
+      add.value = fmtNum(c.addCm, 1); add.setAttribute('aria-label', 'Tillegg i cm');
+      const del = document.createElement('button'); del.type = 'button'; del.textContent = '✕'; del.setAttribute('aria-label', `Slett ${c.name}`);
+      name.addEventListener('input', () => { c.name = name.value.trim() || 'Uten navn'; saveCustom(); renderModeButtons(); render(); });
+      add.addEventListener('change', () => {
+        const v = parseFloat(add.value.replace(/\s/g, '').replace(',', '.').replace('−', '-'));
+        if (!Number.isFinite(v) || Math.abs(v) > 100) { add.value = fmtNum(c.addCm, 1); toast('Skriv tillegget i cm, f.eks. 1,4 eller −0,2'); return; }
+        c.addCm = Math.round(v * 100) / 100; add.value = fmtNum(c.addCm, 1); saveCustom(); render();
+      });
+      del.addEventListener('click', () => {
+        customModes = customModes.filter(x => x !== c); saveCustom();
+        renderCustomEditor(); renderModeButtons(); render();
+      });
+      row.append(dot, name, add, del);
+      return row;
+    }));
+  }
+  $('addCustom').addEventListener('click', () => {
+    const c = { id: Date.now().toString(36), name: 'Ny modus', addCm: 0, color: PALETTE[customModes.length % PALETTE.length] };
+    customModes.push(c); saveCustom(); renderCustomEditor(); renderModeButtons(); render();
+    const inputs = $('customList').querySelectorAll('.cname'); const last = inputs[inputs.length - 1];
+    if (last) { last.focus(); last.select(); }
+  });
 
   // ---- Lik avstand inputs (recalculate while typing; don't rewrite the field being typed in) ----
   $('spL').addEventListener('input', e => { sp.L = parseLen(e.target.value); saveSp(); renderSpacing(); });
@@ -758,7 +890,7 @@
     $('mdInput').value = it ? fmt(it.m) : '';
     $('mdHint').textContent = it
       ? (it.add ? `Tillegget på ${fmt(it.add)} ${unit} beholdes og legges til. Nummeret endres ikke.` : 'Nummeret endres ikke.')
-      : (mode === 'listverk' ? `Listverk vinduer: +${fmtNum(addCm, 1)} cm legges til, som ved laser-mål.` : `Får nummer #${session.nextNo}.`);
+      : (modeAdd().add ? `${modeAdd().label}: ${signedCm(modeAdd().cm)} legges til, som ved laser-mål.` : `Får nummer #${session.nextNo}.`);
     $('measureDialog').showModal();
     setTimeout(() => $('mdInput').select(), 50);
   }
@@ -836,10 +968,12 @@
   $('openSettings').addEventListener('click', () => {
     $('addInput').value = fmtNum(addCm, 1);
     $('kerfInput').value = fmtNum(kerfMm, kerfMm % 1 ? 1 : 0);
+    renderCustomEditor();
     $('settings').showModal();
   });
   document.querySelectorAll('[data-unit]').forEach(b => b.addEventListener('click', () => {
-    unit = b.dataset.unit; save(UNIT_KEY, unit); fillSpacingInputs(); render();
+    unit = b.dataset.unit; save(UNIT_KEY, unit); fillSpacingInputs();
+    $('ceL').value = ce.L ? fmtSp(ce.L) : ''; render();
   }));
   $('addReset').addEventListener('click', () => { $('addInput').value = fmtNum(DEFAULT_ADD_CM, 1); });
   $('kerfReset').addEventListener('click', () => { $('kerfInput').value = fmtNum(DEFAULT_KERF_MM, 0); });
@@ -864,7 +998,7 @@
     const pad = n => String(n).padStart(2, '0');
     const iso = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
     const rows = [`Nr;Tid;Modus;Målt (${unit});Tillegg (${unit});Avstand (${unit})`,
-      ...sorted().map(i => [i.no, iso(i.t), i.add ? 'Listverk vinduer' : 'Kutt liste', fmt(i.m), i.add ? fmt(i.add) : '', fmt(final(i))].join(';'))];
+      ...sorted().map(i => [i.no, iso(i.t), i.tag || (i.add ? 'Listverk vinduer' : 'Kutt liste'), fmt(i.m), i.add ? fmt(i.add) : '', fmt(final(i))].join(';'))];
     return '﻿' + rows.join('\r\n');
   }
   const text = () => sorted().map(i => `#${i.no}: ${fmt(final(i))} ${unit}` + (i.add ? ` (${rawInfo(i)})` : '')).join('\n');
@@ -891,6 +1025,7 @@
     $('unsupported').classList.remove('hidden');
     $('connect').disabled = true; $('connect').style.opacity = .5;
   }
+  renderModeButtons();
   // Test hook: open with ?demo to add fake measurements by tapping the big number.
   if (new URLSearchParams(location.search).has('demo')) {
     $('value').addEventListener('click', () => addMeasurement(0.3 + Math.random() * 4));
