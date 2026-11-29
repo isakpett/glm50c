@@ -208,6 +208,14 @@
   .bottombar > * { max-width: 560px; }
   .bottombar #addManual { flex: 1; font-weight: 700; font-size: 17px; min-height: 58px; }
   .bottombar #openSaw { flex: 2; font-size: 19px; min-height: 58px; }
+  .bottombar.with-measure #openSaw { flex: 1.3; font-size: 17px; }
+  .bottombar.with-measure #addManual { padding: 0 6px; font-size: 15px; white-space: nowrap; }
+  .bottombar.with-measure #openSaw { white-space: nowrap; padding: 0 8px; }
+  .measure-btn { flex: 1.4; min-height: 58px; font-size: 21px; font-weight: 800; background: var(--mode); color: #fff; }
+  .measure-btn:disabled { opacity: .6; }
+  .bottombar.measure-only .measure-btn { flex: 1; }
+  body[data-mode="listverk"] .measure-btn { color: var(--lv-badge-text); }
+  body[data-mode="avstand"] .measure-btn { color: var(--sp-text); }
   body.has-bottombar .toast { bottom: calc(env(safe-area-inset-bottom) + 92px); }
   .version { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 0; }
   .notice { background: var(--chip); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
@@ -330,6 +338,7 @@
 
 <nav id="bottomBar" class="bottombar">
   <button id="addManual" class="ghost" type="button">+ Legg til</button>
+  <button id="measureBtn" class="measure-btn hidden" type="button">Mål</button>
   <button id="openSaw" class="saw-open" type="button">Sagvisning</button>
 </nav>
 
@@ -408,7 +417,7 @@
 <script>
 (() => {
   // ---- Version: bump on every upload so the phone shows which one it is running ----
-  const APP_VERSION = '11', APP_DATE = '29.11.2026';
+  const APP_VERSION = '12', APP_DATE = '29.11.2026';
   document.getElementById('versionFooter').textContent = `Versjon ${APP_VERSION} · ${APP_DATE}`;
   document.getElementById('versionSettings').textContent = `Lasermåler versjon ${APP_VERSION} (${APP_DATE})`;
 
@@ -512,8 +521,17 @@
     const custom = customOf(mode);
     document.body.dataset.mode = custom ? 'custom' : mode;
     if (custom) document.body.style.setProperty('--mode', custom.color); else document.body.style.removeProperty('--mode');
-    $('bottomBar').classList.toggle('hidden', tool);
-    document.body.classList.toggle('has-bottombar', !tool);
+    // Bottom bar: + Legg til · Mål · Sagvisning. Mål only while the laser is connected;
+    // in Lik avstand / Senter only Mål is shown (and the bar hides when not connected).
+    const canMeasure = connected();
+    const showBar = !tool || canMeasure;
+    $('bottomBar').classList.toggle('hidden', !showBar);
+    $('bottomBar').classList.toggle('with-measure', canMeasure && !tool);
+    $('bottomBar').classList.toggle('measure-only', tool);
+    $('measureBtn').classList.toggle('hidden', !canMeasure);
+    $('addManual').classList.toggle('hidden', tool);
+    $('openSaw').classList.toggle('hidden', tool);
+    document.body.classList.toggle('has-bottombar', showBar);
     $('spacingCard').classList.toggle('hidden', !avstand);
     $('senterCard').classList.toggle('hidden', !senter);
     $('readoutCard').classList.toggle('hidden', tool);
@@ -708,8 +726,20 @@
   }
   document.addEventListener('visibilitychange', () => { if (connected()) keepAwake(true); });
 
+  const MEASURE = new Uint8Array([0xC0, 0x40, 0x00, 0xEE]);   // documented "measure" command
   function onValue(e) {
     const v = e.target.value;
+    // Reply to the Mål button: status 00, length 04, uint32 (little-endian) in 1/20 mm
+    if (v.byteLength >= 7 && v.getUint8(0) === 0x00 && v.getUint8(1) === 0x04) {
+      measuring = false; clearTimeout(measureTimer); $('measureBtn').disabled = false; $('measureBtn').textContent = 'Mål';
+      const m = v.getUint32(2, true) * 0.05 / 1000;
+      if (m > 0 && m < 100) addMeasurement(m); else toast('Laseren fikk ikke målt – sikt på en flate og prøv igjen');
+      return;
+    }
+    if (measuring && v.byteLength >= 1 && v.getUint8(0) !== 0x00 && v.getUint8(0) !== 0xC0) {
+      measuring = false; $('measureBtn').disabled = false; $('measureBtn').textContent = 'Mål';
+      toast('Laseren kunne ikke måle akkurat nå');
+    }
     if (v.byteLength >= 11 && v.getUint8(0) === 0xC0 && v.getUint8(1) === 0x55 && v.getUint8(2) === 0x10 && v.getUint8(3) === 0x06) {
       const m = v.getFloat32(7, true);
       if (Number.isFinite(m) && m > 0 && m < 100) addMeasurement(m);
@@ -742,6 +772,7 @@
   function onDisconnected() {
     characteristic = null;
     keepAwake(false);
+    render();
     if (userDisconnect) {
       setStatus('Ikke tilkoblet'); showConnected(false); $('banner').classList.add('hidden'); render(); return;
     }
@@ -779,6 +810,24 @@
       toast('Sjekk at laseren er på og har Bluetooth slått på');
     }
   }
+  // ---- Mål button: ask the laser to measure ----
+  let measuring = false, measureTimer = null;
+  $('measureBtn').addEventListener('click', async () => {
+    if (!connected() || measuring) return;
+    measuring = true; $('measureBtn').disabled = true; $('measureBtn').textContent = 'Måler…';
+    measureTimer = setTimeout(() => {                  // no answer: free the button again
+      measuring = false; $('measureBtn').disabled = false; $('measureBtn').textContent = 'Mål';
+      toast('Fikk ikke svar fra laseren');
+    }, 6000);
+    try {
+      if (characteristic.writeValueWithResponse) await characteristic.writeValueWithResponse(MEASURE);
+      else await characteristic.writeValue(MEASURE);
+    } catch {
+      clearTimeout(measureTimer); measuring = false; $('measureBtn').disabled = false; $('measureBtn').textContent = 'Mål';
+      toast('Kunne ikke sende til laseren');
+    }
+  });
+
   $('connect').addEventListener('click', connect);
   $('bannerConnect').addEventListener('click', connect);
   $('disconnect').addEventListener('click', () => {
@@ -1029,6 +1078,8 @@
   // Test hook: open with ?demo to add fake measurements by tapping the big number.
   if (new URLSearchParams(location.search).has('demo')) {
     $('value').addEventListener('click', () => addMeasurement(0.3 + Math.random() * 4));
+    // Feed raw laser bytes into the same handler the Bluetooth events use.
+    window.__demoReply = bytes => onValue({ target: { value: new DataView(new Uint8Array(bytes).buffer) } });
   }
   render();
 })();
