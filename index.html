@@ -368,6 +368,11 @@
     <div id="customList" class="custom-list"></div>
     <button type="button" id="addCustom" class="ghost" style="width:100%">+ Ny modus</button>
     <p class="hint">Navn og tillegg i cm. Bruk minus for fradrag, f.eks. −0,2. Vises i modusraden øverst.</p>
+    <label>Laseren</label>
+    <button id="darkToggle" class="run-toggle" type="button" aria-pressed="false">
+      <span class="sw" aria-hidden="true"></span>
+      <span>Skjerm av på laseren mens appen er tilkoblet<small>Sparer strøm. Laseren måler som vanlig; målene vises i appen.</small></span>
+    </button>
     <label for="kerfInput">Sagblad-tykkelse (mm)</label>
     <div class="inline">
       <input id="kerfInput" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="3">
@@ -417,7 +422,7 @@
 <script>
 (() => {
   // ---- Version: bump on every upload so the phone shows which one it is running ----
-  const APP_VERSION = '12', APP_DATE = '29.11.2026';
+  const APP_VERSION = '13', APP_DATE = '29.11.2026';
   document.getElementById('versionFooter').textContent = `Versjon ${APP_VERSION} · ${APP_DATE}`;
   document.getElementById('versionSettings').textContent = `Lasermåler versjon ${APP_VERSION} (${APP_DATE})`;
 
@@ -727,6 +732,18 @@
   document.addEventListener('visibilitychange', () => { if (connected()) keepAwake(true); });
 
   const MEASURE = new Uint8Array([0xC0, 0x40, 0x00, 0xEE]);   // documented "measure" command
+  const BACKLIGHT_OFF = new Uint8Array([0xC0, 0x48, 0x00, 0x62]);   // documented, tested on GLM 50 C
+  const BACKLIGHT_ON  = new Uint8Array([0xC0, 0x47, 0x00, 0x20]);
+  const DARK_KEY = 'glm50c.laserDark';
+  let darkOn = load(DARK_KEY, false) === true;
+  async function sendCmd(bytes) {
+    try {
+      if (!characteristic) return false;
+      if (characteristic.writeValueWithResponse) await characteristic.writeValueWithResponse(bytes);
+      else await characteristic.writeValue(bytes);
+      return true;
+    } catch { return false; }
+  }
   function onValue(e) {
     const v = e.target.value;
     // Reply to the Mål button: status 00, length 04, uint32 (little-endian) in 1/20 mm
@@ -762,6 +779,7 @@
     await characteristic.startNotifications();
     if (characteristic.writeValueWithResponse) await characteristic.writeValueWithResponse(SYNC);
     else await characteristic.writeValue(SYNC);
+    if (darkOn) await sendCmd(BACKLIGHT_OFF);      // screen stays dark while connected (tested)
     retries = 0;
     setStatus('Tilkoblet', 'ok');
     showConnected(true);
@@ -830,10 +848,23 @@
 
   $('connect').addEventListener('click', connect);
   $('bannerConnect').addEventListener('click', connect);
-  $('disconnect').addEventListener('click', () => {
+  $('disconnect').addEventListener('click', async () => {
     userDisconnect = true; clearTimeout(retryTimer);
+    if (darkOn && connected()) await sendCmd(BACKLIGHT_ON);   // give the laser its screen back
     if (device && device.gatt.connected) device.gatt.disconnect(); else onDisconnected();
     $('settings').close();
+  });
+
+  // ---- Laser screen off while connected ----
+  $('darkToggle').addEventListener('click', async () => {
+    darkOn = !darkOn; save(DARK_KEY, darkOn);
+    $('darkToggle').setAttribute('aria-pressed', darkOn);
+    if (connected()) {
+      const ok = await sendCmd(darkOn ? BACKLIGHT_OFF : BACKLIGHT_ON);
+      toast(ok ? (darkOn ? 'Skjermen på laseren er slått av' : 'Skjermen på laseren er slått på') : 'Kunne ikke sende til laseren');
+    } else {
+      toast(darkOn ? 'Skjermen slås av neste gang laseren kobles til' : 'Skjermen på laseren holdes på');
+    }
   });
 
   // ---- Mode (one listener for the whole row, so custom buttons work too) ----
@@ -1018,6 +1049,7 @@
     $('addInput').value = fmtNum(addCm, 1);
     $('kerfInput').value = fmtNum(kerfMm, kerfMm % 1 ? 1 : 0);
     renderCustomEditor();
+    $('darkToggle').setAttribute('aria-pressed', darkOn);
     $('settings').showModal();
   });
   document.querySelectorAll('[data-unit]').forEach(b => b.addEventListener('click', () => {
