@@ -36,6 +36,13 @@
   .units { display: flex; background: var(--chip); border-radius: 12px; padding: 4px; margin-top: 14px; }
   .units button { flex: 1; padding: 9px 0; background: transparent; color: var(--muted); font-weight: 600; }
   .units button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .mode { margin: 0 0 4px; }
+  .mode button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+  .addrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px;
+    padding: 10px 12px; border-radius: 12px; background: var(--chip); }
+  .addrow b { font-variant-numeric: tabular-nums; }
+  .addrow button { padding: 8px 14px; background: var(--card); color: var(--accent); font-weight: 600; }
+  li .name .raw { display: block; color: var(--muted); font-size: 13px; }
   .row { display: flex; gap: 10px; }
   .row > * { flex: 1; }
   .listhead { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 8px; }
@@ -75,6 +82,14 @@
   </div>
 
   <section class="card">
+    <div class="units mode" role="group" aria-label="Modus">
+      <button data-mode="normal">Vanlig</button>
+      <button data-mode="listverk">Listverk vinduer</button>
+    </div>
+    <div id="addrow" class="addrow hidden">
+      <span>Tillegg per måling: <b id="addValue"></b></span>
+      <button id="addEdit" type="button">Endre</button>
+    </div>
     <div class="readout">
       <div id="value" class="value">–</div>
       <div id="sub" class="sub">Koble til laseren for å starte</div>
@@ -115,6 +130,19 @@
   </form>
 </dialog>
 
+<dialog id="addDialog">
+  <form method="dialog" id="addForm">
+    <h3>Tillegg for listverk vinduer</h3>
+    <p>Legges til hver måling i denne modusen. Standard er 1,4 cm.</p>
+    <input id="addInput" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="1,4">
+    <div class="row">
+      <button type="button" id="addReset" class="ghost">Standard (1,4)</button>
+      <button type="button" id="addCancel" class="ghost">Avbryt</button>
+      <button type="submit" class="primary" style="width:auto">Lagre</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="toast" class="toast"></div>
 
 <script>
@@ -140,17 +168,31 @@
   let unit = load(UNIT_KEY, 'mm');
   if (!UNITS[unit]) unit = 'mm';
 
+  // "Listverk vinduer" mode: a fixed addition (in cm) is added to each new measurement.
+  const MODE_KEY = 'glm50c.mode', ADD_KEY = 'glm50c.listverkAddCm', DEFAULT_ADD_CM = 1.4;
+  let mode = load(MODE_KEY, 'normal');
+  if (mode !== 'listverk') mode = 'normal';
+  let addCm = load(ADD_KEY, DEFAULT_ADD_CM);
+  if (!Number.isFinite(addCm) || addCm < 0) addCm = DEFAULT_ADD_CM;
+
   const fmt = m => fmtNum(m * UNITS[unit].f, UNITS[unit].d);
+  // Addition: show at least 1 decimal in mm/cm so 1,4 cm never rounds to 14 mm ambiguously.
+  const fmtAdd = m => fmtNum(m * UNITS[unit].f, unit === 'm' ? 3 : 1);
+  const final = it => it.m + (it.add || 0);                    // what the user cares about
+  const rawInfo = it => it.add ? `Listverk: ${fmt(it.m)} + ${fmtAdd(it.add)} ${unit}` : '';
 
   // ---- Rendering ----
   function render() {
-    document.querySelectorAll('.units button').forEach(b => b.setAttribute('aria-pressed', b.dataset.unit === unit));
+    document.querySelectorAll('[data-unit]').forEach(b => b.setAttribute('aria-pressed', b.dataset.unit === unit));
+    document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+    $('addrow').classList.toggle('hidden', mode !== 'listverk');
+    $('addValue').textContent = '+' + fmtNum(addCm, 1) + ' cm';
     const last = items[0];
     const valueEl = $('value');
     if (last) {
-      valueEl.textContent = fmt(last.m);
+      valueEl.textContent = fmt(final(last));
       const u = document.createElement('small'); u.textContent = unit; valueEl.appendChild(u);
-      $('sub').textContent = (last.name ? last.name + ' · ' : '') + fmtTime(last.t);
+      $('sub').textContent = [last.name, rawInfo(last), fmtTime(last.t)].filter(Boolean).join(' · ');
     } else {
       valueEl.textContent = '–';
       $('sub').textContent = device && device.gatt.connected ? 'Trykk på måleknappen på laseren' : 'Koble til laseren for å starte';
@@ -165,7 +207,8 @@
       if (!it.name) b.className = 'unnamed';
       const time = document.createElement('time'); time.textContent = fmtTime(it.t);
       name.append(b, time);
-      const dist = document.createElement('span'); dist.className = 'dist'; dist.textContent = fmt(it.m) + ' ' + unit;
+      if (it.add) { const r = document.createElement('span'); r.className = 'raw'; r.textContent = rawInfo(it); name.append(r); }
+      const dist = document.createElement('span'); dist.className = 'dist'; dist.textContent = fmt(final(it)) + ' ' + unit;
       li.append(name, dist);
       return li;
     }));
@@ -183,7 +226,8 @@
   }
 
   function addMeasurement(m) {
-    items.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), m, name: '' });
+    const add = mode === 'listverk' ? addCm / 100 : 0;   // locked in at the time of measuring
+    items.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), m, add, name: '' });
     save(STORE_KEY, items);
     render();
     if (navigator.vibrate) navigator.vibrate(30);
@@ -264,16 +308,35 @@
   });
 
   // ---- Units ----
-  document.querySelectorAll('.units button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-unit]').forEach(b => b.addEventListener('click', () => {
     unit = b.dataset.unit; save(UNIT_KEY, unit); render();
   }));
+
+  // ---- Mode + addition setting ----
+  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+    mode = b.dataset.mode; save(MODE_KEY, mode); render();
+    toast(mode === 'listverk' ? `Listverk vinduer: +${fmtNum(addCm, 1)} cm på hver måling` : 'Vanlig måling');
+  }));
+  $('addEdit').addEventListener('click', () => {
+    $('addInput').value = fmtNum(addCm, 1);
+    $('addDialog').showModal();
+    setTimeout(() => $('addInput').select(), 50);
+  });
+  $('addReset').addEventListener('click', () => { $('addInput').value = fmtNum(DEFAULT_ADD_CM, 1); });
+  $('addCancel').addEventListener('click', () => $('addDialog').close());
+  $('addForm').addEventListener('submit', e => {
+    const v = parseFloat($('addInput').value.replace(/\s/g, '').replace(',', '.'));
+    if (!Number.isFinite(v) || v < 0 || v > 100) { e.preventDefault(); toast('Skriv et tall i cm, f.eks. 1,4'); return; }
+    addCm = Math.round(v * 100) / 100; save(ADD_KEY, addCm); render();
+    toast(`Tillegg satt til ${fmtNum(addCm, 1)} cm`);
+  });
 
   // ---- Edit / name / delete ----
   let editing = null;
   $('list').addEventListener('click', e => {
     const li = e.target.closest('li'); if (!li) return;
     editing = items.find(i => i.id === li.dataset.id); if (!editing) return;
-    $('editInfo').textContent = fmt(editing.m) + ' ' + unit + ' · ' + fmtTime(editing.t);
+    $('editInfo').textContent = [fmt(final(editing)) + ' ' + unit, rawInfo(editing), fmtTime(editing.t)].filter(Boolean).join(' · ');
     $('editName').value = editing.name || '';
     $('edit').showModal();
     setTimeout(() => $('editName').focus(), 50);
@@ -297,11 +360,12 @@
     const pad = n => String(n).padStart(2, '0');
     const iso = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
     const q = s => /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    const rows = [`Tid;Navn;Avstand (${unit})`, ...[...items].reverse().map(i => `${iso(i.t)};${q(i.name || '')};${fmt(i.m)}`)];
+    const rows = [`Tid;Navn;Modus;Målt (${unit});Tillegg (${unit});Avstand (${unit})`,
+      ...[...items].reverse().map(i => [iso(i.t), q(i.name || ''), i.add ? 'Listverk vinduer' : 'Vanlig', fmt(i.m), i.add ? fmtAdd(i.add) : '', fmt(final(i))].join(';'))];
     return '﻿' + rows.join('\r\n');
   }
   function text() {
-    return [...items].reverse().map(i => `${i.name || 'Uten navn'}: ${fmt(i.m)} ${unit}`).join('\n');
+    return [...items].reverse().map(i => `${i.name || 'Uten navn'}: ${fmt(final(i))} ${unit}` + (i.add ? ` (${rawInfo(i)})` : '')).join('\n');
   }
   $('share').addEventListener('click', async () => {
     if (!items.length) { toast('Ingen målinger å dele'); return; }
