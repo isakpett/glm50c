@@ -124,7 +124,9 @@
   .saw-len { font-size: clamp(64px, 22vw, 130px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
   .saw-len small { font-size: .32em; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
   .saw-raw { color: var(--muted); font-size: 16px; min-height: 22px; }
-  .saw-mark { font-size: clamp(30px, 9vw, 48px); font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .saw-label { font-size: 22px; font-weight: 700; color: var(--accent); margin-bottom: -4px; }
+  .saw-len.is-mark { color: var(--accent); }
+  .saw-mark { font-size: clamp(30px, 9vw, 48px); font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
   .saw-mark small { display: block; font-size: 16px; color: var(--muted); font-weight: 600; }
   .saw-next { margin-top: 18px; padding: 10px 16px; border-radius: 12px; background: var(--chip); color: var(--muted); font-size: 18px; font-weight: 600; }
   .saw-cut { width: 100%; min-height: 120px; font-size: 34px; font-weight: 800; background: var(--bad); color: #fff; border-radius: 22px; }
@@ -290,6 +292,7 @@
   </div>
   <div id="sawBody" class="saw-body">
     <div id="sawNo" class="saw-no"></div>
+    <div id="sawLabel" class="saw-label hidden"></div>
     <div id="sawLen" class="saw-len"></div>
     <div id="sawRaw" class="saw-raw"></div>
     <div id="sawMark" class="saw-mark"></div>
@@ -706,18 +709,23 @@
     $('sawLeft').textContent = list.length ? `${list.length} igjen` : '';
     $('sawCut').disabled = !cur;
     if (!cur) {
+      $('sawLabel').classList.add('hidden'); $('sawLen').classList.remove('is-mark');
       $('sawNo').textContent = ''; $('sawLen').textContent = 'Alt kuttet ✓';
       $('sawRaw').textContent = ''; $('sawMark').textContent = ''; $('sawNext').classList.add('hidden');
       return;
     }
     $('sawNo').textContent = '#' + cur.no;
-    $('sawLen').textContent = fmt(final(cur));
+    // With running marks on, the mark is what you need at the saw, so it gets the huge number.
+    $('sawLabel').textContent = marks ? 'Merk ved' : '';
+    $('sawLabel').classList.toggle('hidden', !marks);
+    $('sawLen').classList.toggle('is-mark', !!marks);
+    $('sawLen').textContent = fmt(marks ? marks.get(cur.id) : final(cur));
     const u = document.createElement('small'); u.textContent = unit; $('sawLen').appendChild(u);
     $('sawRaw').textContent = rawInfo(cur);
     $('sawMark').replaceChildren();
     if (marks) {
-      const s = document.createElement('small'); s.textContent = 'Merk ved';
-      $('sawMark').append(s, fmt(marks.get(cur.id)) + ' ' + unit);
+      const s = document.createElement('small'); s.textContent = 'Lengde';
+      $('sawMark').append(s, fmt(final(cur)) + ' ' + unit);
     }
     $('sawNext').classList.toggle('hidden', !next);
     if (next) $('sawNext').textContent = `Deretter: #${next.no} · ${fmt(final(next))} ${unit}` +
