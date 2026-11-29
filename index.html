@@ -15,14 +15,14 @@
     --chip: #eef0f3; --flash: #fde68a;
     --lv-bg: #fff4e0; --lv-line: #f59e0b; --lv-text: #92400e; --lv-badge: #f59e0b; --lv-badge-text: #1c1300;
     --sp: #0f766e; --sp-text: #ffffff; --sp-bg: #e6f6f4;
-    --go: #15803d; --ce: #7c3aed;
+    --go: #15803d; --ce: #7c3aed; --ka: #475569; --ka-text: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #0f1115; --card: #181b21; --text: #f2f3f5; --muted: #9aa1ac; --line: #2a2e36;
       --accent: #3b8eea; --accent-text: #ffffff; --ok: #4ade80; --warn: #fbbf24; --bad: #ef4444; --chip: #23272f; --flash: #4a3b0a;
       --lv-bg: #2a1f0b; --lv-line: #f59e0b; --lv-text: #fcd34d; --lv-badge: #f59e0b; --lv-badge-text: #1c1300;
       --sp: #2dd4bf; --sp-text: #04201d; --sp-bg: #0d2624;
-      --go: #16a34a; --ce: #a78bfa; }
+      --go: #16a34a; --ce: #a78bfa; --ka: #cbd5e1; --ka-text: #0f1115; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
@@ -69,6 +69,31 @@
   .mode::-webkit-scrollbar { display: none; }
   .mode button { flex: 1 0 auto; padding: 10px 14px; font-size: 15px; line-height: 1.15; white-space: nowrap; scroll-snap-align: start; }
   body[data-mode="senter"] { --mode: var(--ce); }
+  body[data-mode="kalk"] { --mode: var(--ka); }
+  .mode button[data-mode="kalk"][aria-pressed="true"] { background: var(--ka); color: var(--ka-text); }
+  body[data-mode="kalk"] .measure-btn { color: var(--ka-text); }
+
+  /* Kalkulator */
+  .ka-card { border: 2px solid var(--ka); }
+  .ka-tabs, .ka-dir, .ka-presets { overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
+  .ka-tabs::-webkit-scrollbar { display: none; }
+  .ka-tabs button, .ka-presets button { flex: 1 0 auto; padding: 10px 12px; white-space: nowrap; }
+  .ka-presets { margin-bottom: 0; }
+  .ka-presets button { font-size: 14px; padding: 9px 8px; }
+  .ka-tabs button[aria-pressed="true"], .ka-dir button[aria-pressed="true"] { background: var(--ka); color: var(--ka-text); }
+  .ka-result { margin: 0 0 12px; }
+  .sp-card .sp-result { margin-bottom: 12px; }
+  /* The field the next laser measurement will go into */
+  .field.laser-target > span::after { content: " ⦿ laser"; color: var(--mode); font-weight: 700; font-size: 13px; }
+  .field.laser-target input { outline: 3px solid var(--mode); outline-offset: 1px; }
+  .ce-result.ka-result .gap { color: var(--text); }
+  .seg.ka-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; overflow: visible; }
+  .ka-result .lbl + .lbl { margin-top: 4px; }
+  .ka-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-variant-numeric: tabular-nums; }
+  .ka-table th { text-align: left; color: var(--muted); font-size: 13px; font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .ka-table td { padding: 9px 8px; font-size: 19px; font-weight: 700; border-bottom: 1px solid var(--line); }
+  .ka-table td:first-child { color: var(--muted); width: 2.5em; }
+  .ka-hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
 
   /* Senter */
   .ce-card { border: 2px solid var(--ce); }
@@ -251,6 +276,7 @@
       <button data-mode="listverk">Listverk vinduer</button>
       <button data-mode="avstand" id="modeAvstand">Lik avstand</button>
       <button data-mode="senter">Senter</button>
+      <button data-mode="kalk">Kalkulator</button>
     </div>
   </header>
 
@@ -275,6 +301,12 @@
       <button type="button" data-calc="count">Jeg vet: Antall</button>
       <button type="button" data-calc="gap">Jeg vet: Mellomrom</button>
     </div>
+    <div class="sp-result">
+      <div id="spLbl" class="lbl">Mellomrom</div>
+      <div id="spGap" class="gap">–</div>
+      <div id="spSub" class="lbl hidden"></div>
+      <div id="spErr" class="err hidden"></div>
+    </div>
     <label class="field"><span>Lengde (<i class="u"></i>)</span>
       <input id="spL" class="big" type="text" inputmode="decimal" autocomplete="off" placeholder="Mål med laseren"></label>
     <div class="pair">
@@ -293,12 +325,6 @@
       <button type="button" data-ends="gap">Mellomrom i endene</button>
       <button type="button" data-ends="piece">Stykker i endene</button>
     </div>
-    <div class="sp-result">
-      <div id="spLbl" class="lbl">Mellomrom</div>
-      <div id="spGap" class="gap">–</div>
-      <div id="spSub" class="lbl hidden"></div>
-      <div id="spErr" class="err hidden"></div>
-    </div>
     <div class="listhead"><h2>Merker <span class="left">kant på hvert stykke, målt fra start</span></h2></div>
     <ul id="spMarks" class="marks"></ul>
   </section>
@@ -306,11 +332,99 @@
   <section id="senterCard" class="card ce-card hidden">
     <h2>Senter</h2>
     <p class="hint">Mål lengden med laseren (eller skriv den inn). Appen viser midten.</p>
-    <label class="field"><span>Lengde (<i class="u"></i>)</span>
-      <input id="ceL" class="big" type="text" inputmode="decimal" autocomplete="off" placeholder="Mål med laseren"></label>
-    <div class="ce-result">
+    <div class="ce-result" style="margin-bottom:12px">
       <div class="lbl">Midten</div>
       <div id="ceMid" class="gap">–</div>
+    </div>
+    <label class="field"><span>Lengde (<i class="u"></i>)</span>
+      <input id="ceL" class="big" type="text" inputmode="decimal" autocomplete="off" placeholder="Mål med laseren"></label>
+  </section>
+
+  <section id="calcCard" class="card ka-card hidden">
+    <div class="seg ka-tabs" role="group" aria-label="Kalkulator">
+      <button type="button" data-ka="st">Stendere</button>
+      <button type="button" data-ka="pl">Plater</button>
+      <button type="button" data-ka="kl">Kledning</button>
+      <button type="button" data-ka="rv">Rettvinkel</button>
+    </div>
+
+    <div id="ka-st" class="ka-panel">
+      <div class="ce-result ka-result">
+        <div class="lbl">Antall stendere</div>
+        <div id="stN" class="gap">–</div>
+        <div id="stSub" class="lbl"></div>
+      </div>
+      <label class="field"><span>Vegglengde (<i class="u"></i>)</span>
+        <input data-k="stL" class="big ka-len" type="text" inputmode="decimal" autocomplete="off" placeholder="Mål eller skriv"></label>
+      <div class="pair">
+        <label class="field"><span>c/c (<i class="u"></i>)</span>
+          <input data-k="stCC" class="ka-len" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="field"><span>Stenderbredde (<i class="u"></i>)</span>
+          <input data-k="stW" class="ka-len" type="text" inputmode="decimal" autocomplete="off"></label>
+      </div>
+      <table class="ka-table"><thead><tr><th>#</th><th>Senter</th><th>Kant</th></tr></thead><tbody id="stRows"></tbody></table>
+      <p class="hint ka-hint">Første stender ligger inntil starten av veggen, c/c måles fra starten, og det står en stender i slutten. «Kant» er siden nærmest start.</p>
+    </div>
+
+    <div id="ka-pl" class="ka-panel hidden">
+      <div class="ce-result ka-result">
+        <div class="lbl">Antall plater</div>
+        <div id="plN" class="gap">–</div>
+        <div id="plSub" class="lbl"></div>
+      </div>
+      <div class="pair">
+        <label class="field"><span>Bredde (<i class="u"></i>)</span>
+          <input data-k="plW" class="ka-len" type="text" inputmode="decimal" autocomplete="off" placeholder="Mål"></label>
+        <label class="field"><span>Høyde (<i class="u"></i>)</span>
+          <input data-k="plH" class="ka-len" type="text" inputmode="decimal" autocomplete="off" placeholder="Mål"></label>
+      </div>
+      <div class="field"><span>Plate</span>
+        <div class="seg ka-presets" role="group" aria-label="Platestørrelse">
+          <button type="button" data-plate="1.2,2.4">1200×2400</button>
+          <button type="button" data-plate="1.2,2.7">1200×2700</button>
+          <button type="button" data-plate="1.2,3">1200×3000</button>
+        </div></div>
+      <div class="pair">
+        <label class="field"><span>Platebredde (<i class="u"></i>)</span>
+          <input data-k="plPW" class="ka-len" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="field"><span>Platehøyde (<i class="u"></i>)</span>
+          <input data-k="plPH" class="ka-len" type="text" inputmode="decimal" autocomplete="off"></label>
+        <label class="field" style="max-width:26%"><span>Svinn %</span>
+          <input data-k="plS" type="text" inputmode="decimal" autocomplete="off"></label>
+      </div>
+    </div>
+
+    <div id="ka-kl" class="ka-panel hidden">
+      <div class="seg ka-dir" role="group" aria-label="Retning">
+        <button type="button" data-dir="ligg">Liggende</button>
+        <button type="button" data-dir="staa">Stående</button>
+      </div>
+      <div class="ce-result ka-result">
+        <div class="lbl">Antall bord</div>
+        <div id="klN" class="gap">–</div>
+        <div id="klSub" class="lbl"></div>
+      </div>
+      <div class="pair">
+        <label class="field"><span id="klDLabel">Vegghøyde (<i class="u"></i>)</span>
+          <input data-k="klD" class="ka-len" type="text" inputmode="decimal" autocomplete="off" placeholder="Mål"></label>
+        <label class="field"><span>Dekkbredde (<i class="u"></i>)</span>
+          <input data-k="klB" class="ka-len" type="text" inputmode="decimal" autocomplete="off"></label>
+      </div>
+      <p class="hint ka-hint">Dekkbredde = hvor mye hvert bord dekker når det er lagt (ikke hele bordbredden).</p>
+    </div>
+
+    <div id="ka-rv" class="ka-panel hidden">
+      <div class="ce-result ka-result">
+        <div class="lbl">Diagonal ved 90°</div>
+        <div id="rvD" class="gap">–</div>
+        <div class="lbl">Mål diagonalen. Er den lik, er hjørnet rett.</div>
+      </div>
+      <div class="pair">
+        <label class="field"><span>Side A (<i class="u"></i>)</span>
+          <input data-k="rvA" class="ka-len" type="text" inputmode="decimal" autocomplete="off" placeholder="Mål"></label>
+        <label class="field"><span>Side B (<i class="u"></i>)</span>
+          <input data-k="rvB" class="ka-len" type="text" inputmode="decimal" autocomplete="off" placeholder="Mål"></label>
+      </div>
     </div>
   </section>
 
@@ -422,7 +536,7 @@
 <script>
 (() => {
   // ---- Version: bump on every upload so the phone shows which one it is running ----
-  const APP_VERSION = '13', APP_DATE = '29.11.2026';
+  const APP_VERSION = '14', APP_DATE = '29.11.2026';
   document.getElementById('versionFooter').textContent = `Versjon ${APP_VERSION} · ${APP_DATE}`;
   document.getElementById('versionSettings').textContent = `Lasermåler versjon ${APP_VERSION} (${APP_DATE})`;
 
@@ -522,7 +636,9 @@
       b.setAttribute('aria-pressed', on);
       if (b.classList.contains('custom-mode')) { b.style.background = on ? b.style.getPropertyValue('--cm') : ''; b.style.color = on ? '#fff' : ''; }
     });
-    const avstand = mode === 'avstand', senter = mode === 'senter', tool = avstand || senter;
+    const avstand = mode === 'avstand', senter = mode === 'senter', kalk = mode === 'kalk', tool = avstand || senter || kalk;
+    $('calcCard').classList.toggle('hidden', !kalk);
+    if (kalk) renderKa();
     const custom = customOf(mode);
     document.body.dataset.mode = custom ? 'custom' : mode;
     if (custom) document.body.style.setProperty('--mode', custom.color); else document.body.style.removeProperty('--mode');
@@ -605,6 +721,15 @@
     $('left').textContent = list.length ? ` · ${list.length} igjen` : '';
     if (!$('saw').classList.contains('hidden')) renderSaw(list, marks);
     if (flashId) { valueEl.classList.remove('flash'); void valueEl.offsetWidth; valueEl.classList.add('flash'); }
+    markLaserTarget();
+  }
+
+  // Shows "⦿ laser" on the field the next laser measurement will go into.
+  function markLaserTarget() {
+    document.querySelectorAll('.field.laser-target').forEach(f => f.classList.remove('laser-target'));
+    const el = mode === 'avstand' ? $('spL') : mode === 'senter' ? $('ceL') : mode === 'kalk' ? kaTargetEl() : null;
+    const field = el && el.closest('.field');
+    if (field) field.classList.add('laser-target');
   }
 
   function setStatus(text, kind) { const s = $('status'); s.textContent = text; s.className = 'status' + (kind ? ' ' + kind : ''); }
@@ -625,13 +750,16 @@
   // ---- Lik avstand calculator ----
   const spDec = () => UNITS[unit].d + 1;                       // one extra decimal for marking
   const fmtSp = m => fmtNum(m * UNITS[unit].f, spDec());
+  // Same, for input fields: no trailing ",0" (600 instead of 600,0; 136,5 stays 136,5)
+  const nfIn = {};
+  const fmtIn = m => (nfIn[spDec()] ||= new Intl.NumberFormat('nb-NO', { minimumFractionDigits: 0, maximumFractionDigits: spDec() })).format(m * UNITS[unit].f);
   const parseLen = s => { const v = parseFloat(String(s).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(v) ? v / UNITS[unit].f : null; };
 
   function fillSpacingInputs() {
-    $('spL').value = sp.L ? fmtSp(sp.L) : '';
+    $('spL').value = sp.L ? fmtIn(sp.L) : '';
     $('spN').value = sp.n;
-    $('spW').value = sp.w != null ? fmtSp(sp.w) : '';
-    $('spG').value = sp.g != null ? fmtSp(sp.g) : '';
+    $('spW').value = sp.w != null ? fmtIn(sp.w) : '';
+    $('spG').value = sp.g != null ? fmtIn(sp.g) : '';
   }
 
   // Gap for a given count (null if it doesn't work).
@@ -704,8 +832,9 @@
       const el = $('spL'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
       return;
     }
+    if (mode === 'kalk') { kaFillFromLaser(m); return; }
     if (mode === 'senter') {                          // laser fills the length; nothing goes into the Kutt liste
-      ce.L = m; save(CE_KEY, ce); $('ceL').value = fmtSp(m); renderSenter();
+      ce.L = m; save(CE_KEY, ce); $('ceL').value = fmtIn(m); renderSenter();
       const el = $('ceL'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
       return;
     }
@@ -872,12 +1001,14 @@
     const b = e.target.closest('[data-mode]'); if (!b) return;
     mode = b.dataset.mode;
     if (mode === 'avstand') fillSpacingInputs();
-    if (mode === 'senter') $('ceL').value = ce.L ? fmtSp(ce.L) : '';
+    if (mode === 'senter') $('ceL').value = ce.L ? fmtIn(ce.L) : '';
+    if (mode === 'kalk') fillKa();
     render();
     b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const ma = modeAdd();
     toast(mode === 'avstand' ? 'Lik avstand: neste mål blir lengden'
         : mode === 'senter' ? 'Senter: neste mål blir lengden'
+        : mode === 'kalk' ? 'Kalkulator: laseren fyller feltet du sist trykket i'
         : mode === 'kutt' ? 'Kutt liste: ingen tillegg' : `${ma.label}: ${signedCm(ma.cm)} på hvert mål`);
   });
 
@@ -891,6 +1022,105 @@
     const u = document.createElement('small'); u.textContent = unit; $('ceMid').appendChild(u);
   }
   $('ceL').addEventListener('input', e => { ce.L = parseLen(e.target.value); save(CE_KEY, ce); renderSenter(); });
+
+  // ---- Kalkulator: Stendere · Plater · Kledning · Rettvinkel (lengths stored in metres) ----
+  const KA_KEY = 'glm50c.calc';
+  const KA_DEFAULTS = { stCC: 0.6, stW: 0.048, plPW: 1.2, plPH: 2.4, plS: 10, klB: 0.145 };
+  const KA_PLAIN = new Set(['plS']);                  // not a length
+  let ka = Object.assign({ tab: 'st', dir: 'ligg' }, load(KA_KEY, {}));
+  ka.v = Object.assign({}, KA_DEFAULTS, ka.v || {});
+  let kaTarget = null;                                 // the length field the laser fills
+  const saveKa = () => save(KA_KEY, ka);
+  const kaNum = (v, d = 1) => fmtNum(v, v % 1 ? d : 0);
+
+  function fillKa() {
+    document.querySelectorAll('#calcCard input[data-k]').forEach(inp => {
+      const k = inp.dataset.k, v = ka.v[k];
+      inp.value = v == null ? '' : KA_PLAIN.has(k) ? kaNum(v) : fmtIn(v);
+    });
+  }
+  function kaOut(id, big, small) {
+    $(id).textContent = big;
+    if (small) { const s = document.createElement('small'); s.textContent = small; $(id).appendChild(s); }
+  }
+  function renderKa() {
+    document.querySelectorAll('#calcCard .u').forEach(e => { e.textContent = unit; });
+    document.querySelectorAll('[data-ka]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ka === ka.tab));
+    document.querySelectorAll('.ka-panel').forEach(p => p.classList.toggle('hidden', p.id !== 'ka-' + ka.tab));
+    document.querySelectorAll('[data-dir]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dir === ka.dir));
+    $('klDLabel').firstChild.textContent = ka.dir === 'ligg' ? 'Vegghøyde (' : 'Veggbredde (';
+    const v = ka.v;
+
+    // Stendere: first stud flush at start, centres at c/c from start, last stud flush at end.
+    $('stRows').replaceChildren(); $('stSub').textContent = '';
+    if (v.stL > 0 && v.stCC > 0 && v.stW > 0 && v.stL > v.stW && v.stCC > v.stW) {
+      const L = v.stL, cc = v.stCC, w = v.stW, centres = [w / 2];
+      for (let c = cc; c <= L - 1.5 * w + 1e-9; c += cc) centres.push(c);   // must not overlap the end stud
+      centres.push(L - w / 2);
+      kaOut('stN', centres.length, centres.length === 1 ? 'stender' : 'stendere');
+      const lastGap = centres[centres.length - 1] - centres[centres.length - 2];
+      $('stSub').textContent = `Siste felt (senter–senter): ${fmtSp(lastGap)} ${unit}`;
+      $('stRows').replaceChildren(...centres.map((c, i) => {
+        const tr = document.createElement('tr');
+        [i + 1, fmtSp(c), fmtSp(c - w / 2)].forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.appendChild(td); });
+        return tr;
+      }));
+    } else { kaOut('stN', '–'); $('stSub').textContent = v.stL ? 'Sjekk c/c og stenderbredde' : 'Mål eller skriv inn vegglengden'; }
+
+    // Plater: area / plate area + waste
+    if (v.plW > 0 && v.plH > 0 && v.plPW > 0 && v.plPH > 0) {
+      const area = v.plW * v.plH, pa = v.plPW * v.plPH, exact = area / pa, s = v.plS > 0 ? v.plS : 0;
+      const n = Math.ceil(exact * (1 + s / 100) - 1e-9);
+      kaOut('plN', n, n === 1 ? 'plate' : 'plater');
+      $('plSub').textContent = `Areal ${fmtNum(area, 2)} m² · ${fmtNum(exact, 1)} plater uten svinn · svinn ${kaNum(s)} %`;
+    } else { kaOut('plN', '–'); $('plSub').textContent = 'Fyll inn bredde og høyde'; }
+    document.querySelectorAll('[data-plate]').forEach(b => {
+      const [pw, ph] = b.dataset.plate.split(',').map(Number);
+      b.setAttribute('aria-pressed', Math.abs(pw - v.plPW) < 1e-6 && Math.abs(ph - v.plPH) < 1e-6);
+    });
+
+    // Kledning: boards across the height (liggende) or width (stående)
+    if (v.klD > 0 && v.klB > 0) {
+      const n = Math.ceil(v.klD / v.klB - 1e-9), last = v.klD - (n - 1) * v.klB, rip = v.klB - last;
+      kaOut('klN', n, n === 1 ? 'bord' : 'bord');
+      $('klSub').textContent = rip < 0.0005 ? 'Går opp med hele bord' : `Siste bord dekker ${fmtSp(last)} ${unit} – ripp bort ${fmtSp(rip)} ${unit}`;
+    } else { kaOut('klN', '–'); $('klSub').textContent = ka.dir === 'ligg' ? 'Fyll inn vegghøyde' : 'Fyll inn veggbredde'; }
+
+    // Rettvinkel: diagonal of a right angle (Pythagoras)
+    if (v.rvA > 0 && v.rvB > 0) kaOut('rvD', fmtSp(Math.hypot(v.rvA, v.rvB)), unit);
+    else kaOut('rvD', '–');
+  }
+  $('calcCard').addEventListener('input', e => {
+    const k = e.target.dataset.k; if (!k) return;
+    const raw = e.target.value;
+    const val = KA_PLAIN.has(k) ? parseFloat(raw.replace(/\s/g, '').replace(',', '.')) : parseLen(raw);
+    ka.v[k] = Number.isFinite(val) && val >= 0 ? val : null;
+    saveKa(); renderKa();
+  });
+  ['focusin', 'pointerdown'].forEach(ev => $('calcCard').addEventListener(ev, e => {
+    if (e.target.classList && e.target.classList.contains('ka-len')) { kaTarget = e.target; markLaserTarget(); }
+  }));
+  $('calcCard').addEventListener('click', e => {
+    const t = e.target.closest('[data-ka]'); if (t) { ka.tab = t.dataset.ka; kaTarget = null; saveKa(); renderKa(); markLaserTarget(); return; }
+    const d = e.target.closest('[data-dir]'); if (d) { ka.dir = d.dataset.dir; saveKa(); renderKa(); return; }
+    const p = e.target.closest('[data-plate]');
+    if (p) { const [pw, ph] = p.dataset.plate.split(',').map(Number); ka.v.plPW = pw; ka.v.plPH = ph; saveKa(); fillKa(); renderKa(); }
+  });
+  // Laser in Kalkulator: fills the length field you last tapped (or the first one on the tab).
+  function kaTargetEl() {
+    const panel = $('ka-' + ka.tab);
+    const active = document.activeElement;
+    return active && active.classList && active.classList.contains('ka-len') && panel.contains(active) ? active
+      : kaTarget && panel.contains(kaTarget) ? kaTarget : panel.querySelector('.ka-len');
+  }
+  function kaFillFromLaser(m) {
+    const target = kaTargetEl();
+    if (!target) return;
+    target.value = fmtIn(m);
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+    target.classList.remove('flash'); void target.offsetWidth; target.classList.add('flash');
+    kaTarget = target; markLaserTarget();
+  }
 
   // ---- Egne moduser editor (in ⚙︎) ----
   function renderCustomEditor() {
@@ -1054,7 +1284,7 @@
   });
   document.querySelectorAll('[data-unit]').forEach(b => b.addEventListener('click', () => {
     unit = b.dataset.unit; save(UNIT_KEY, unit); fillSpacingInputs();
-    $('ceL').value = ce.L ? fmtSp(ce.L) : ''; render();
+    $('ceL').value = ce.L ? fmtIn(ce.L) : ''; fillKa(); render();
   }));
   $('addReset').addEventListener('click', () => { $('addInput').value = fmtNum(DEFAULT_ADD_CM, 1); });
   $('kerfReset').addEventListener('click', () => { $('kerfInput').value = fmtNum(DEFAULT_KERF_MM, 0); });
