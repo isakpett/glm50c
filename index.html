@@ -109,6 +109,16 @@
   li .info { flex: 1; min-width: 0; }
   li .dist { display: block; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   li .meta { display: block; color: var(--muted); font-size: 13px; }
+  li .mark { display: block; font-size: 20px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  li .mark small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.2; margin-top: 2px; }
+  .run-toggle { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--chip); color: var(--text);
+    font-weight: 600; margin-bottom: 8px; padding: 12px 14px; }
+  .run-toggle small { color: var(--muted); font-weight: 400; margin-left: 4px; }
+  .run-toggle .sw { flex: none; width: 46px; height: 28px; border-radius: 999px; background: var(--line); position: relative; transition: background .15s; }
+  .run-toggle .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+  .run-toggle[aria-pressed="true"] .sw { background: var(--accent); }
+  .run-toggle[aria-pressed="true"] .sw::after { transform: translateX(18px); }
   li .del { flex: none; min-width: 84px; min-height: 56px; padding: 0 14px; background: var(--bad); color: #fff;
     font-weight: 700; font-size: 17px; border-radius: 14px; }
   li .del:active { transform: scale(0.96); }
@@ -208,6 +218,10 @@
       <h2>Økt<span id="left" class="left"></span></h2>
       <button id="newSession" class="ghost" type="button">Ny økt</button>
     </div>
+    <button id="runToggle" class="run-toggle" type="button" aria-pressed="false">
+      <span class="sw" aria-hidden="true"></span>
+      <span>Fortløpende mål <small id="runInfo"></small></span>
+    </button>
     <ul id="list"></ul>
     <div id="empty" class="empty">Ingen mål ennå.<br>Trykk på måleknappen på laseren.</div>
     <button id="share" class="ghost" style="width:100%;margin-top:12px">Del / eksporter</button>
@@ -229,6 +243,12 @@
       <button type="button" id="addReset" class="ghost">Standard 1,4</button>
     </div>
     <p class="hint">Legges til hvert mål tatt i Listverk-modus. Mål som allerede er tatt beholder sitt tillegg.</p>
+    <label for="kerfInput">Sagblad-tykkelse (mm)</label>
+    <div class="inline">
+      <input id="kerfInput" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="3">
+      <button type="button" id="kerfReset" class="ghost">Standard 3</button>
+    </div>
+    <p class="hint">Brukes i «Fortløpende mål»: legges til mellom hvert stykke.</p>
     <div class="row">
       <button type="button" id="disconnect" class="ghost hidden">Koble fra laser</button>
       <button type="submit" class="primary">Ferdig</button>
@@ -277,6 +297,17 @@
   let sp = Object.assign({ L: null, n: 10, w: 0.048, ends: 'gap', calc: 'count', g: 0.1 }, load(SP_KEY, {}));
   const saveSp = () => save(SP_KEY, sp);
 
+  // Fortløpende mål: running marks from the plank end, blade thickness added between pieces.
+  const KERF_KEY = 'glm50c.kerfMm', RUN_KEY = 'glm50c.runMarks', DEFAULT_KERF_MM = 3;
+  let kerfMm = load(KERF_KEY, DEFAULT_KERF_MM); if (!Number.isFinite(kerfMm) || kerfMm < 0) kerfMm = DEFAULT_KERF_MM;
+  let runOn = load(RUN_KEY, false) === true;
+  // Mark for each remaining piece (by number): end of piece i = sum of pieces 1..i + (i-1) blades.
+  function runningMarks(list) {
+    const marks = new Map(); let pos = 0;
+    list.forEach((it, i) => { pos += (i ? kerfMm / 1000 : 0) + final(it); marks.set(it.id, pos); });
+    return marks;
+  }
+
   const saveSession = () => save(SESSION_KEY, session);
   const sorted = () => session.items.slice().sort((a, b) => a.no - b.no);
   const fmt = m => fmtNum(m * UNITS[unit].f, UNITS[unit].d);
@@ -298,6 +329,9 @@
     $('lvBadge').textContent = `+${fmtNum(addCm, 1)} cm på hvert mål`;
 
     const list = sorted();
+    const marks = runOn ? runningMarks(list) : null;
+    $('runToggle').setAttribute('aria-pressed', runOn);
+    $('runInfo').textContent = `· sagblad ${fmtNum(kerfMm, kerfMm % 1 ? 1 : 0)} mm`;
     let shown = null, label = '';
     if (showing.kind === 'newest') {
       shown = session.items.reduce((a, b) => (!a || b.no > a.no ? b : a), null);
@@ -312,7 +346,8 @@
     if (shown) {
       valueEl.textContent = fmt(final(shown));
       const u = document.createElement('small'); u.textContent = unit; valueEl.appendChild(u);
-      $('sub').textContent = [rawInfo(shown), fmtTime(shown.t)].filter(Boolean).join(' · ');
+      $('sub').textContent = [marks && marks.has(shown.id) ? `Merk ved ${fmt(marks.get(shown.id))} ${unit}` : '',
+        rawInfo(shown), fmtTime(shown.t)].filter(Boolean).join(' · ');
     } else {
       valueEl.textContent = '–';
       $('sub').textContent = connected() ? 'Trykk på måleknappen på laseren' : 'Koble til laseren for å starte';
@@ -325,7 +360,14 @@
       const dist = document.createElement('span'); dist.className = 'dist'; dist.textContent = fmt(final(it)) + ' ' + unit;
       const meta = document.createElement('span'); meta.className = 'meta';
       meta.textContent = [rawInfo(it), fmtTime(it.t)].filter(Boolean).join(' · ');
-      info.append(dist, meta);
+      info.append(dist);
+      if (marks) {
+        const mk = document.createElement('span'); mk.className = 'mark';
+        const s = document.createElement('small'); s.textContent = 'Merk ved';
+        mk.append(s, fmt(marks.get(it.id)) + ' ' + unit);
+        info.append(mk);
+      }
+      info.append(meta);
       const del = document.createElement('button'); del.className = 'del'; del.type = 'button';
       del.textContent = 'Slett'; del.dataset.id = it.id; del.setAttribute('aria-label', `Slett nummer ${it.no}`);
       li.append(no, info, del);
@@ -580,14 +622,27 @@
   });
 
   // ---- Settings ----
-  $('openSettings').addEventListener('click', () => { $('addInput').value = fmtNum(addCm, 1); $('settings').showModal(); });
+  $('openSettings').addEventListener('click', () => {
+    $('addInput').value = fmtNum(addCm, 1);
+    $('kerfInput').value = fmtNum(kerfMm, kerfMm % 1 ? 1 : 0);
+    $('settings').showModal();
+  });
   document.querySelectorAll('[data-unit]').forEach(b => b.addEventListener('click', () => {
     unit = b.dataset.unit; save(UNIT_KEY, unit); fillSpacingInputs(); render();
   }));
   $('addReset').addEventListener('click', () => { $('addInput').value = fmtNum(DEFAULT_ADD_CM, 1); });
+  $('kerfReset').addEventListener('click', () => { $('kerfInput').value = fmtNum(DEFAULT_KERF_MM, 0); });
+  $('runToggle').addEventListener('click', () => {
+    runOn = !runOn; save(RUN_KEY, runOn); render();
+    toast(runOn ? `Fortløpende mål på – sagblad ${fmtNum(kerfMm, kerfMm % 1 ? 1 : 0)} mm` : 'Fortløpende mål av');
+  });
   $('settingsForm').addEventListener('submit', e => {
     const v = parseFloat($('addInput').value.replace(/\s/g, '').replace(',', '.'));
     if (!Number.isFinite(v) || v < 0 || v > 100) { e.preventDefault(); toast('Skriv tillegget i cm, f.eks. 1,4'); return; }
+    const k = parseFloat($('kerfInput').value.replace(/\s/g, '').replace(',', '.'));
+    if (!Number.isFinite(k) || k < 0 || k > 20) { e.preventDefault(); toast('Skriv sagbladet i mm, f.eks. 3'); return; }
+    const newKerf = Math.round(k * 10) / 10;
+    if (newKerf !== kerfMm) { kerfMm = newKerf; save(KERF_KEY, kerfMm); }
     const newAdd = Math.round(v * 100) / 100;
     if (newAdd !== addCm) { addCm = newAdd; save(ADD_KEY, addCm); toast(`Tillegg satt til ${fmtNum(addCm, 1)} cm`); }
     render();
