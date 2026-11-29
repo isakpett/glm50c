@@ -118,7 +118,12 @@
   .saw { position: fixed; inset: 0; z-index: 5; background: var(--bg); display: flex; flex-direction: column;
     padding: calc(env(safe-area-inset-top) + 10px) 16px calc(env(safe-area-inset-bottom) + 16px); }
   .saw-top { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-weight: 600; font-size: 17px; }
+  .saw-top { gap: 10px; } .saw-top > span { flex: 1; }
   .saw-top button { width: 52px; height: 52px; padding: 0; font-size: 24px; background: var(--chip); color: var(--text); }
+  .saw-top .saw-plank { width: auto; padding: 0 18px; font-size: 17px; font-weight: 700; background: var(--accent); color: var(--accent-text); }
+  .plank-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 8px; padding: 8px 8px 8px 14px;
+    border-radius: 12px; background: var(--chip); color: var(--muted); font-size: 14px; }
+  .plank-row button { padding: 10px 14px; font-weight: 700; background: var(--accent); color: var(--accent-text); }
   .saw-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; }
   .saw-no { font-size: clamp(40px, 12vw, 64px); font-weight: 800; color: var(--muted); }
   .saw-len { font-size: clamp(64px, 22vw, 130px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
@@ -247,6 +252,10 @@
       <span class="sw" aria-hidden="true"></span>
       <span>Fortløpende mål <small id="runInfo"></small></span>
     </button>
+    <div id="plankRow" class="plank-row hidden">
+      <span id="plankInfo"></span>
+      <button id="newPlank" type="button">Ny planke</button>
+    </div>
     <div class="row" style="margin:0 0 8px">
       <button id="addManual" class="ghost" type="button">+ Legg til mål</button>
       <button id="openSaw" class="saw-open" type="button">Sagvisning</button>
@@ -288,6 +297,7 @@
 <div id="saw" class="saw hidden" role="dialog" aria-label="Sagvisning">
   <div class="saw-top">
     <span id="sawLeft"></span>
+    <button id="sawPlank" class="saw-plank hidden" type="button">Ny planke</button>
     <button id="sawClose" type="button" aria-label="Lukk sagvisning">✕</button>
   </div>
   <div id="sawBody" class="saw-body">
@@ -360,10 +370,17 @@
   let kerfMm = load(KERF_KEY, DEFAULT_KERF_MM); if (!Number.isFinite(kerfMm) || kerfMm < 0) kerfMm = DEFAULT_KERF_MM;
   let runOn = load(RUN_KEY, false) === true;
   // Mark for each remaining piece (by number): end of piece i = sum of pieces 1..i + (i-1) blades.
+  // session.plankUsed = how much of the current plank is already cut off (pieces + blades), in metres.
   function runningMarks(list) {
-    const marks = new Map(); let pos = 0;
+    const marks = new Map(); let pos = session.plankUsed || 0;
     list.forEach((it, i) => { pos += (i ? kerfMm / 1000 : 0) + final(it); marks.set(it.id, pos); });
     return marks;
+  }
+  function newPlank() {
+    const before = session.plankUsed || 0;
+    session.plankUsed = 0; saveSession(); render();
+    if (before) toast('Ny planke – merkene starter fra 0', 'Angre', () => { session.plankUsed = before; saveSession(); render(); });
+    else toast('Ny planke – merkene starter fra 0');
   }
 
   const saveSession = () => save(SESSION_KEY, session);
@@ -390,6 +407,9 @@
     const marks = runOn ? runningMarks(list) : null;
     $('runToggle').setAttribute('aria-pressed', runOn);
     $('runInfo').textContent = `· sagblad ${fmtNum(kerfMm, kerfMm % 1 ? 1 : 0)} mm`;
+    $('plankRow').classList.toggle('hidden', !runOn);
+    $('sawPlank').classList.toggle('hidden', !runOn);
+    $('plankInfo').textContent = session.plankUsed ? `Brukt av planken: ${fmt(session.plankUsed)} ${unit}` : 'Ny planke – merker fra 0';
     let shown = null, label = '';
     if (showing.kind === 'newest') {
       shown = session.items.reduce((a, b) => (!a || b.no > a.no ? b : a), null);
@@ -659,13 +679,19 @@
   // ---- Delete one piece (numbers never change), undo for 5 s ----
   function deleteItem(id, verb = 'Slettet') {
     const idx = session.items.findIndex(i => i.id === id); if (idx < 0) return;
+    // With running marks on, removing the next piece in line means it was cut from the plank:
+    // its length + one blade stay used, so the following marks keep counting along the same plank.
+    const wasNext = sorted()[0] && sorted()[0].id === id;
+    const used = runOn && wasNext ? final(session.items[idx]) + kerfMm / 1000 : 0;
     const [gone] = session.items.splice(idx, 1);
+    session.plankUsed = (session.plankUsed || 0) + used;
     saveSession();
     const prevShowing = showing;
     showing = { kind: 'next' };
     render();
     toast(`${verb} #${gone.no}`, 'Angre', () => {
-      session.items.push(gone); saveSession(); showing = prevShowing; render();
+      session.items.push(gone); session.plankUsed = Math.max(0, (session.plankUsed || 0) - used);
+      saveSession(); showing = prevShowing; render();
     });
   }
   $('list').addEventListener('click', e => {
@@ -731,6 +757,8 @@
     if (next) $('sawNext').textContent = `Deretter: #${next.no} · ${fmt(final(next))} ${unit}` +
       (marks ? ` · merk ved ${fmt(marks.get(next.id))}` : '');
   }
+  $('newPlank').addEventListener('click', newPlank);
+  $('sawPlank').addEventListener('click', newPlank);
   $('openSaw').addEventListener('click', () => {
     $('saw').classList.remove('hidden'); document.body.classList.add('saw-open-body'); render();
   });
@@ -747,7 +775,7 @@
     const left = session.items.length;
     if (left && !confirm(`Starte ny økt?\n${left} mål er ikke slettet og blir fjernet. Nummer starter på 1 igjen.`)) return;
     const previous = session;
-    session = { nextNo: 1, items: [] }; saveSession();
+    session = { nextNo: 1, items: [], plankUsed: 0 }; saveSession();
     showing = { kind: 'newest' }; render();
     if (left) toast('Ny økt startet', 'Angre', () => { session = previous; saveSession(); render(); });
     else toast('Ny økt startet – nummer starter på 1');
