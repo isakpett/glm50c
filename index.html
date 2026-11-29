@@ -153,6 +153,7 @@
     font-weight: 700; font-size: 17px; border-radius: 14px; }
   li .del:active { transform: scale(0.96); }
   .empty { color: var(--muted); text-align: center; padding: 18px 8px; }
+  .version { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 0; }
   .notice { background: var(--chip); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
 
   /* Dialogs + toast */
@@ -264,6 +265,7 @@
     <div id="empty" class="empty">Ingen mål ennå.<br>Trykk på måleknappen på laseren.</div>
     <button id="share" class="ghost" style="width:100%;margin-top:12px">Del / eksporter</button>
   </section>
+  <p class="version" id="versionFooter"></p>
 </main>
 
 <dialog id="settings">
@@ -287,6 +289,7 @@
       <button type="button" id="kerfReset" class="ghost">Standard 3</button>
     </div>
     <p class="hint">Brukes i «Fortløpende mål»: legges til mellom hvert stykke.</p>
+    <p class="hint" id="versionSettings" style="margin-top:14px"></p>
     <div class="row">
       <button type="button" id="disconnect" class="ghost hidden">Koble fra laser</button>
       <button type="submit" class="primary">Ferdig</button>
@@ -328,6 +331,11 @@
 
 <script>
 (() => {
+  // ---- Version: bump on every upload so the phone shows which one it is running ----
+  const APP_VERSION = '9', APP_DATE = '29.11.2026';
+  document.getElementById('versionFooter').textContent = `Versjon ${APP_VERSION} · ${APP_DATE}`;
+  document.getElementById('versionSettings').textContent = `Lasermåler versjon ${APP_VERSION} (${APP_DATE})`;
+
   // ---- Bosch GLM 50 C Bluetooth protocol ----
   const SERVICE = '00005301-0000-0041-5253-534f46540000';
   const CHAR    = '00004301-0000-0041-5253-534f46540000';
