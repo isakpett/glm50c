@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1115">
 <title>Lasermåler</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" type="image/png" sizes="180x180" href="icon-180.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <style>
   :root {
     --bg: #f4f5f7; --card: #ffffff; --text: #14161a; --muted: #6b7280; --line: #e3e5e9;
@@ -12,20 +15,31 @@
     --chip: #eef0f3; --flash: #fde68a;
     --lv-bg: #fff4e0; --lv-line: #f59e0b; --lv-text: #92400e; --lv-badge: #f59e0b; --lv-badge-text: #1c1300;
     --sp: #0f766e; --sp-text: #ffffff; --sp-bg: #e6f6f4;
+    --go: #15803d;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #0f1115; --card: #181b21; --text: #f2f3f5; --muted: #9aa1ac; --line: #2a2e36;
       --accent: #3b8eea; --accent-text: #ffffff; --ok: #4ade80; --warn: #fbbf24; --bad: #ef4444; --chip: #23272f; --flash: #4a3b0a;
       --lv-bg: #2a1f0b; --lv-line: #f59e0b; --lv-text: #fcd34d; --lv-badge: #f59e0b; --lv-badge-text: #1c1300;
-      --sp: #2dd4bf; --sp-text: #04201d; --sp-bg: #0d2624; }
+      --sp: #2dd4bf; --sp-text: #04201d; --sp-bg: #0d2624;
+      --go: #16a34a; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
     font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   main { max-width: 560px; margin: 0 auto;
-    padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 90px); }
-  header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    padding: 0 16px calc(env(safe-area-inset-bottom) + 110px); }
+  /* Mode colour: used by the top bar line */
+  body { --mode: var(--accent); }
+  body[data-mode="listverk"] { --mode: var(--lv-badge); }
+  body[data-mode="avstand"] { --mode: var(--sp); }
+  /* Sticky top bar: status, settings and mode always in view */
+  .topbar { position: sticky; top: 0; z-index: 4; background: var(--bg); margin: 0 -16px 14px;
+    padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; border-bottom: 4px solid var(--mode);
+    box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .topbar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
   h1 { font-size: 20px; margin: 0; flex: 1; }
+  .topbar .mode { margin: 0; }
   .status { font-size: 13px; padding: 5px 11px; border-radius: 999px; background: var(--chip); color: var(--muted); white-space: nowrap; font-weight: 600; }
   .status.ok { color: var(--ok); } .status.warn { color: var(--warn); } .status.bad { color: var(--bad); }
   .gear { width: 44px; height: 44px; padding: 0; border-radius: 12px; background: var(--chip); color: var(--text); font-size: 22px; line-height: 44px; }
@@ -134,16 +148,16 @@
   .saw-mark { font-size: clamp(30px, 9vw, 48px); font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
   .saw-mark small { display: block; font-size: 16px; color: var(--muted); font-weight: 600; }
   .saw-next { margin-top: 18px; padding: 10px 16px; border-radius: 12px; background: var(--chip); color: var(--muted); font-size: 18px; font-weight: 600; }
-  .saw-cut { width: 100%; min-height: 120px; font-size: 34px; font-weight: 800; background: var(--bad); color: #fff; border-radius: 22px; }
+  .saw-cut { width: 100%; min-height: 120px; font-size: 34px; font-weight: 800; background: var(--go); color: #fff; border-radius: 22px; }
   .saw-cut:active { transform: scale(0.98); }
   .saw-cut:disabled { opacity: .4; }
   body.saw-open-body { overflow: hidden; }
   /* In saw view the undo bar goes to the top, so it never covers the Kuttet button */
-  body.saw-open-body .toast { bottom: auto; top: calc(env(safe-area-inset-top) + 72px); }
+  body.saw-open-body .toast, body.saw-open-body.has-bottombar .toast { bottom: auto; top: calc(env(safe-area-inset-top) + 72px); }
 
   .run-toggle { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--chip); color: var(--text);
     font-weight: 600; margin-bottom: 8px; padding: 12px 14px; }
-  .run-toggle small { color: var(--muted); font-weight: 400; margin-left: 4px; }
+  .run-toggle small { display: block; color: var(--muted); font-weight: 400; font-size: 13px; }
   .run-toggle .sw { flex: none; width: 46px; height: 28px; border-radius: 999px; background: var(--line); position: relative; transition: background .15s; }
   .run-toggle .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff;
     box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
@@ -153,6 +167,23 @@
     font-weight: 700; font-size: 17px; border-radius: 14px; }
   li .del:active { transform: scale(0.96); }
   .empty { color: var(--muted); text-align: center; padding: 18px 8px; }
+  /* ⋯ menu */
+  .more { width: 48px; height: 44px; padding: 0; font-size: 26px; line-height: 1; background: var(--chip); color: var(--text); font-weight: 700; }
+  dialog.sheet { margin: auto auto calc(env(safe-area-inset-bottom) + 12px); width: min(94vw, 460px); padding: 12px;
+    display: none; flex-direction: column; gap: 8px; }
+  dialog.sheet[open] { display: flex; }
+  dialog.sheet button { text-align: left; font-size: 18px; font-weight: 600; padding: 16px; }
+  dialog.sheet button small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+  dialog.sheet .primary { text-align: center; }
+  .danger-text { color: var(--bad) !important; }
+  /* Bottom bar within thumb reach */
+  .bottombar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; gap: 10px;
+    padding: 10px 16px calc(env(safe-area-inset-bottom) + 10px); background: var(--bg); border-top: 1px solid var(--line);
+    box-shadow: 0 -2px 8px rgba(0,0,0,.08); }
+  .bottombar > * { max-width: 560px; }
+  .bottombar #addManual { flex: 1; font-weight: 700; font-size: 17px; min-height: 58px; }
+  .bottombar #openSaw { flex: 2; font-size: 19px; min-height: 58px; }
+  body.has-bottombar .toast { bottom: calc(env(safe-area-inset-bottom) + 92px); }
   .version { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 0; }
   .notice { background: var(--chip); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
 
@@ -176,10 +207,17 @@
 </head>
 <body>
 <main>
-  <header>
-    <h1>Lasermåler</h1>
-    <span id="status" class="status">Ikke tilkoblet</span>
-    <button id="openSettings" class="gear" type="button" aria-label="Innstillinger">⚙︎</button>
+  <header class="topbar">
+    <div class="topbar-row">
+      <h1>Lasermåler</h1>
+      <span id="status" class="status">Ikke tilkoblet</span>
+      <button id="openSettings" class="gear" type="button" aria-label="Innstillinger">⚙︎</button>
+    </div>
+    <div class="seg mode" role="group" aria-label="Modus">
+      <button data-mode="kutt">Kutt liste</button>
+      <button data-mode="listverk">Listverk vinduer</button>
+      <button data-mode="avstand">Lik avstand</button>
+    </div>
   </header>
 
   <div id="unsupported" class="notice hidden">
@@ -195,12 +233,6 @@
   <section id="connectCard" class="card">
     <button id="connect" class="primary">Koble til laser</button>
   </section>
-
-  <div class="seg mode" role="group" aria-label="Modus">
-    <button data-mode="kutt">Kutt liste</button>
-    <button data-mode="listverk">Listverk vinduer</button>
-    <button data-mode="avstand">Lik avstand</button>
-  </div>
 
   <section id="spacingCard" class="card sp-card hidden">
     <h2>Lik avstand</h2>
@@ -247,26 +279,29 @@
   <section id="listCard" class="card">
     <div class="listhead">
       <h2>Økt<span id="left" class="left"></span></h2>
-      <button id="newSession" class="ghost" type="button">Ny økt</button>
+      <button id="openMore" class="more" type="button" aria-label="Flere valg">⋯</button>
     </div>
     <button id="runToggle" class="run-toggle" type="button" aria-pressed="false">
       <span class="sw" aria-hidden="true"></span>
-      <span>Fortløpende mål <small id="runInfo"></small></span>
+      <span>Fortløpende mål<small id="runInfo"></small></span>
     </button>
-    <div id="plankRow" class="plank-row hidden">
-      <span id="plankInfo"></span>
-      <button id="newPlank" type="button">Ny planke</button>
-    </div>
-    <div class="row" style="margin:0 0 8px">
-      <button id="addManual" class="ghost" type="button">+ Legg til mål</button>
-      <button id="openSaw" class="saw-open" type="button">Sagvisning</button>
-    </div>
     <ul id="list"></ul>
     <div id="empty" class="empty">Ingen mål ennå.<br>Trykk på måleknappen på laseren.</div>
-    <button id="share" class="ghost" style="width:100%;margin-top:12px">Del / eksporter</button>
   </section>
   <p class="version" id="versionFooter"></p>
 </main>
+
+<nav id="bottomBar" class="bottombar">
+  <button id="addManual" class="ghost" type="button">+ Legg til</button>
+  <button id="openSaw" class="saw-open" type="button">Sagvisning</button>
+</nav>
+
+<dialog id="moreMenu" class="sheet">
+  <button id="newPlank" type="button" class="ghost">Ny planke <small>merkene starter fra 0</small></button>
+  <button id="share" type="button" class="ghost">Del / eksporter</button>
+  <button id="newSession" type="button" class="ghost danger-text">Ny økt <small>tøm listen, nummer fra 1</small></button>
+  <button id="moreClose" type="button" class="primary">Lukk</button>
+</dialog>
 
 <dialog id="settings">
   <form method="dialog" id="settingsForm">
@@ -311,7 +346,7 @@
     <div id="sawMark" class="saw-mark"></div>
     <div id="sawNext" class="saw-next"></div>
   </div>
-  <button id="sawCut" class="saw-cut" type="button">Kuttet</button>
+  <button id="sawCut" class="saw-cut" type="button">Kuttet ✓</button>
 </div>
 
 <dialog id="measureDialog">
@@ -332,7 +367,7 @@
 <script>
 (() => {
   // ---- Version: bump on every upload so the phone shows which one it is running ----
-  const APP_VERSION = '9', APP_DATE = '29.11.2026';
+  const APP_VERSION = '10', APP_DATE = '29.11.2026';
   document.getElementById('versionFooter').textContent = `Versjon ${APP_VERSION} · ${APP_DATE}`;
   document.getElementById('versionSettings').textContent = `Lasermåler versjon ${APP_VERSION} (${APP_DATE})`;
 
@@ -402,6 +437,9 @@
     document.querySelectorAll('[data-unit]').forEach(b => b.setAttribute('aria-pressed', b.dataset.unit === unit));
     document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
     const avstand = mode === 'avstand';
+    document.body.dataset.mode = mode;
+    $('bottomBar').classList.toggle('hidden', avstand);
+    document.body.classList.toggle('has-bottombar', !avstand);
     $('spacingCard').classList.toggle('hidden', !avstand);
     $('readoutCard').classList.toggle('hidden', avstand);
     $('listCard').classList.toggle('hidden', avstand);
@@ -414,10 +452,10 @@
     const list = sorted();
     const marks = runOn ? runningMarks(list) : null;
     $('runToggle').setAttribute('aria-pressed', runOn);
-    $('runInfo').textContent = `· sagblad ${fmtNum(kerfMm, kerfMm % 1 ? 1 : 0)} mm`;
-    $('plankRow').classList.toggle('hidden', !runOn);
+    $('runInfo').textContent = `sagblad ${fmtNum(kerfMm, kerfMm % 1 ? 1 : 0)} mm` +
+      (runOn ? (session.plankUsed ? ` · brukt av planken ${fmt(session.plankUsed)} ${unit}` : ' · ny planke') : '');
     $('sawPlank').classList.toggle('hidden', !runOn);
-    $('plankInfo').textContent = session.plankUsed ? `Brukt av planken: ${fmt(session.plankUsed)} ${unit}` : 'Ny planke – merker fra 0';
+    $('newPlank').classList.toggle('hidden', !runOn);
     let shown = null, label = '';
     if (showing.kind === 'newest') {
       shown = session.items.reduce((a, b) => (!a || b.no > a.no ? b : a), null);
@@ -766,6 +804,11 @@
       (marks ? ` · merk ved ${fmt(marks.get(next.id))}` : '');
   }
   $('newPlank').addEventListener('click', newPlank);
+  // ⋯ menu: Ny planke / Del / Ny økt. Close it first, then the chosen action runs.
+  $('openMore').addEventListener('click', () => $('moreMenu').showModal());
+  $('moreClose').addEventListener('click', () => $('moreMenu').close());
+  ['newPlank', 'share', 'newSession'].forEach(id => $(id).addEventListener('click', () => $('moreMenu').close(), true));
+  $('moreMenu').addEventListener('click', e => { if (e.target === $('moreMenu')) $('moreMenu').close(); });
   $('sawPlank').addEventListener('click', newPlank);
   $('openSaw').addEventListener('click', () => {
     $('saw').classList.remove('hidden'); document.body.classList.add('saw-open-body'); render();
