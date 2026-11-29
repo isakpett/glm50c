@@ -1,8 +1,11 @@
 // Offline support for Lasermåler.
-// Network first (so new versions show up right away when there is signal),
+// Network first (new versions show up right away when there is signal),
 // falling back to the saved copy when the network is missing or too slow.
-const CACHE = 'lasermaler-v2';
-const FILES = ['./', './index.html', './icon.svg', './icon-180.png'];
+const CACHE = 'lasermaler-v3';
+const FILES = [
+  './', './index.html', './styles.css', './app.js', './icon.svg', './icon-180.png',
+  './fonts/BarlowCondensed-SemiBold.ttf', './fonts/BarlowCondensed-Bold.ttf', './fonts/Barlow-Regular.ttf',
+];
 const TIMEOUT_MS = 3000;
 
 self.addEventListener('install', e => {
@@ -35,7 +38,6 @@ self.addEventListener('fetch', e => {
       if (res) return res;
     } catch { /* offline */ }
     const saved = await cache.match(key, { ignoreSearch: true });
-    if (saved) return saved;
-    return network;   // nothing saved yet: let the network attempt finish (or fail)
+    return saved || network;     // nothing saved yet: let the network attempt finish (or fail)
   })());
 });
