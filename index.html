@@ -11,11 +11,13 @@
     --accent: #0b6bcb; --accent-text: #ffffff; --ok: #15803d; --warn: #b45309; --bad: #c81e1e;
     --chip: #eef0f3; --flash: #fde68a;
     --lv-bg: #fff4e0; --lv-line: #f59e0b; --lv-text: #92400e; --lv-badge: #f59e0b; --lv-badge-text: #1c1300;
+    --sp: #0f766e; --sp-text: #ffffff; --sp-bg: #e6f6f4;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #0f1115; --card: #181b21; --text: #f2f3f5; --muted: #9aa1ac; --line: #2a2e36;
       --accent: #3b8eea; --accent-text: #ffffff; --ok: #4ade80; --warn: #fbbf24; --bad: #ef4444; --chip: #23272f; --flash: #4a3b0a;
-      --lv-bg: #2a1f0b; --lv-line: #f59e0b; --lv-text: #fcd34d; --lv-badge: #f59e0b; --lv-badge-text: #1c1300; }
+      --lv-bg: #2a1f0b; --lv-line: #f59e0b; --lv-text: #fcd34d; --lv-badge: #f59e0b; --lv-badge-text: #1c1300;
+      --sp: #2dd4bf; --sp-text: #04201d; --sp-bg: #0d2624; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
@@ -46,6 +48,38 @@
   .mode { margin-bottom: 14px; }
   .mode button[data-mode="kutt"][aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
   .mode button[data-mode="listverk"][aria-pressed="true"] { background: var(--lv-badge); color: var(--lv-badge-text); }
+  .mode button[data-mode="avstand"][aria-pressed="true"] { background: var(--sp); color: var(--sp-text); }
+  .mode button { padding: 9px 4px; font-size: 15px; line-height: 1.15; }
+
+  /* Lik avstand */
+  .sp-card { border: 2px solid var(--sp); }
+  .sp-card h2 { font-size: 18px; margin: 0 0 4px; }
+  .sp-card .hint { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+  .field { margin-bottom: 12px; }
+  .field > span { display: block; font-weight: 600; margin-bottom: 6px; }
+  .field .u { font-style: normal; font-weight: 400; color: var(--muted); }
+  .field input { width: 100%; font: inherit; font-size: 22px; font-weight: 700; padding: 12px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; }
+  .field input.big { font-size: 34px; text-align: center; }
+  .pair { display: flex; gap: 10px; } .pair .field { flex: 1; min-width: 0; }
+  .stepper { display: flex; gap: 6px; }
+  .stepper input { text-align: center; min-width: 0; }
+  .stepper button { flex: none; width: 52px; font-size: 26px; font-weight: 700; padding: 0; background: var(--chip); color: var(--text); }
+  .sp-ends { margin: 4px 0 14px; }
+  .sp-ends button[aria-pressed="true"], .sp-calc button[aria-pressed="true"] { background: var(--sp); color: var(--sp-text); }
+  .sp-calc { margin-bottom: 14px; }
+  .sp-calc button { padding: 9px 4px; line-height: 1.15; }
+  .pair { align-items: flex-end; }
+  #spSub { margin-top: 4px; }
+  .sp-result { text-align: center; background: var(--sp-bg); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .sp-result .lbl { color: var(--muted); font-weight: 600; }
+  .sp-result .gap { font-size: clamp(40px, 13vw, 64px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .sp-result .gap small { font-size: .4em; color: var(--muted); margin-left: 4px; }
+  .sp-result .err { color: var(--bad); font-weight: 700; font-size: 18px; }
+  .marks { counter-reset: none; }
+  .marks li { padding: 10px 4px; }
+  .marks .no { background: var(--sp-bg); }
+  .marks .pos { flex: 1; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
   /* Readout */
   .readout-card { text-align: center; padding: 18px 16px 20px; transition: background .2s, border-color .2s; }
@@ -124,7 +158,43 @@
   <div class="seg mode" role="group" aria-label="Modus">
     <button data-mode="kutt">Kutt liste</button>
     <button data-mode="listverk">Listverk vinduer</button>
+    <button data-mode="avstand">Lik avstand</button>
   </div>
+
+  <section id="spacingCard" class="card sp-card hidden">
+    <h2>Lik avstand</h2>
+    <p class="hint">Mål lengden med laseren (eller skriv den inn). Velg om du vet antall stykker eller ønsket mellomrom.</p>
+    <div class="seg sp-calc" role="group" aria-label="Jeg vet">
+      <button type="button" data-calc="count">Jeg vet: Antall</button>
+      <button type="button" data-calc="gap">Jeg vet: Mellomrom</button>
+    </div>
+    <label class="field"><span>Lengde (<i class="u"></i>)</span>
+      <input id="spL" class="big" type="text" inputmode="decimal" autocomplete="off" placeholder="Mål med laseren"></label>
+    <div class="pair">
+      <label id="spGField" class="field hidden"><span>Mellomrom (<i class="u"></i>)</span>
+        <input id="spG" type="text" inputmode="decimal" autocomplete="off"></label>
+      <div id="spNField" class="field"><span>Antall stykker</span>
+        <div class="stepper">
+          <button type="button" id="spMinus" aria-label="Færre">−</button>
+          <input id="spN" type="text" inputmode="numeric" autocomplete="off">
+          <button type="button" id="spPlus" aria-label="Flere">+</button>
+        </div></div>
+      <label class="field" style="max-width:40%"><span>Bredde (<i class="u"></i>)</span>
+        <input id="spW" type="text" inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <div class="seg sp-ends" role="group" aria-label="Plassering">
+      <button type="button" data-ends="gap">Mellomrom i endene</button>
+      <button type="button" data-ends="piece">Stykker i endene</button>
+    </div>
+    <div class="sp-result">
+      <div id="spLbl" class="lbl">Mellomrom</div>
+      <div id="spGap" class="gap">–</div>
+      <div id="spSub" class="lbl hidden"></div>
+      <div id="spErr" class="err hidden"></div>
+    </div>
+    <div class="listhead"><h2>Merker <span class="left">kant på hvert stykke, målt fra start</span></h2></div>
+    <ul id="spMarks" class="marks"></ul>
+  </section>
 
   <section id="readoutCard" class="card readout-card">
     <div id="which" class="which"></div>
@@ -133,7 +203,7 @@
     <div id="lvBadge" class="lv-badge hidden"></div>
   </section>
 
-  <section class="card">
+  <section id="listCard" class="card">
     <div class="listhead">
       <h2>Økt<span id="left" class="left"></span></h2>
       <button id="newSession" class="ghost" type="button">Ny økt</button>
@@ -201,6 +271,12 @@
   let mode = 'kutt';                 // always opens in Kutt liste, so the addition is never on by surprise
   let showing = { kind: 'newest' };  // big number: newest measurement, or 'next' (lowest remaining) after a delete
 
+  // Lik avstand: values stored in metres. ends: 'gap' = gap at both ends, 'piece' = pieces at both ends.
+  const SP_KEY = 'glm50c.spacing';
+  // calc: 'count' = you know the number of pieces; 'gap' = you know the wanted gap, app finds the count.
+  let sp = Object.assign({ L: null, n: 10, w: 0.048, ends: 'gap', calc: 'count', g: 0.1 }, load(SP_KEY, {}));
+  const saveSp = () => save(SP_KEY, sp);
+
   const saveSession = () => save(SESSION_KEY, session);
   const sorted = () => session.items.slice().sort((a, b) => a.no - b.no);
   const fmt = m => fmtNum(m * UNITS[unit].f, UNITS[unit].d);
@@ -211,6 +287,11 @@
   function render(flashId) {
     document.querySelectorAll('[data-unit]').forEach(b => b.setAttribute('aria-pressed', b.dataset.unit === unit));
     document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+    const avstand = mode === 'avstand';
+    $('spacingCard').classList.toggle('hidden', !avstand);
+    $('readoutCard').classList.toggle('hidden', avstand);
+    $('listCard').classList.toggle('hidden', avstand);
+    if (avstand) renderSpacing();
     const lv = mode === 'listverk';
     $('readoutCard').classList.toggle('listverk', lv);
     $('lvBadge').classList.toggle('hidden', !lv);
@@ -271,7 +352,88 @@
     toast.h = setTimeout(() => { t.classList.remove('show'); t.style.pointerEvents = 'none'; }, actionLabel ? 5000 : 2200);
   }
 
+  // ---- Lik avstand calculator ----
+  const spDec = () => UNITS[unit].d + 1;                       // one extra decimal for marking
+  const fmtSp = m => fmtNum(m * UNITS[unit].f, spDec());
+  const parseLen = s => { const v = parseFloat(String(s).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(v) ? v / UNITS[unit].f : null; };
+
+  function fillSpacingInputs() {
+    $('spL').value = sp.L ? fmtSp(sp.L) : '';
+    $('spN').value = sp.n;
+    $('spW').value = sp.w != null ? fmtSp(sp.w) : '';
+    $('spG').value = sp.g != null ? fmtSp(sp.g) : '';
+  }
+
+  // Gap for a given count (null if it doesn't work).
+  function gapFor(L, n, w, ends) {
+    if (!Number.isInteger(n) || n < 1 || (ends === 'piece' && n < 2)) return null;
+    const free = L - n * w;
+    if (free < 0) return null;
+    return ends === 'gap' ? free / (n + 1) : free / (n - 1);
+  }
+  // Count whose real gap is nearest the wanted gap.
+  function countFor(L, g, w, ends) {
+    if (w + g <= 0) return null;
+    const exact = ends === 'gap' ? (L - g) / (w + g) : (L + g) / (w + g);
+    let best = null;
+    for (const n of [Math.floor(exact), Math.ceil(exact)]) {
+      const real = gapFor(L, n, w, ends);
+      if (real == null) continue;
+      if (!best || Math.abs(real - g) < Math.abs(best.gap - g)) best = { n, gap: real };
+    }
+    return best;
+  }
+
+  function renderSpacing() {
+    document.querySelectorAll('#spacingCard .u').forEach(e => { e.textContent = unit; });
+    document.querySelectorAll('[data-ends]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ends === sp.ends));
+    document.querySelectorAll('[data-calc]').forEach(b => b.setAttribute('aria-pressed', b.dataset.calc === sp.calc));
+    const byGap = sp.calc === 'gap';
+    $('spGField').classList.toggle('hidden', !byGap);
+    $('spNField').classList.toggle('hidden', byGap);
+    $('spLbl').textContent = byGap ? 'Antall stykker' : 'Mellomrom';
+    $('spSub').classList.add('hidden');
+    const { L, w, ends } = sp;
+    const err = msg => { $('spGap').textContent = '–'; $('spErr').textContent = msg; $('spErr').classList.remove('hidden'); $('spMarks').replaceChildren(); };
+    $('spErr').classList.add('hidden');
+    if (!L || L <= 0) return err('Mål eller skriv inn lengden');
+    if (w == null || w < 0) return err('Skriv inn bredden');
+    let n, gap;
+    if (byGap) {
+      if (sp.g == null || sp.g < 0) return err('Skriv inn ønsket mellomrom');
+      const best = countFor(L, sp.g, w, ends);
+      if (!best) return err('Ingen antall passer – sjekk lengde, bredde og mellomrom');
+      ({ n, gap } = best);
+      $('spGap').textContent = n;
+      const u = document.createElement('small'); u.textContent = n === 1 ? 'stykke' : 'stykker'; $('spGap').appendChild(u);
+      $('spSub').textContent = `Mellomrom blir ${fmtSp(gap)} ${unit} (ønsket ${fmtSp(sp.g)})`;
+      $('spSub').classList.remove('hidden');
+    } else {
+      n = sp.n;
+      if (!Number.isInteger(n) || n < 1) return err('Antall må være minst 1');
+      if (ends === 'piece' && n < 2) return err('Trenger minst 2 stykker når de står i endene');
+      const free = L - n * w;
+      if (free < 0) return err(`Stykkene får ikke plass (mangler ${fmtSp(-free)} ${unit})`);
+      gap = gapFor(L, n, w, ends);
+      $('spGap').textContent = fmtSp(gap);
+      const u = document.createElement('small'); u.textContent = unit; $('spGap').appendChild(u);
+    }
+    $('spMarks').replaceChildren(...Array.from({ length: n }, (_, i) => {
+      const start = (ends === 'gap' ? gap : 0) + i * (w + gap);
+      const li = document.createElement('li');
+      const no = document.createElement('span'); no.className = 'no'; no.textContent = i + 1;
+      const pos = document.createElement('span'); pos.className = 'pos'; pos.textContent = fmtSp(start) + ' ' + unit;
+      li.append(no, pos);
+      return li;
+    }));
+  }
+
   function addMeasurement(m) {
+    if (mode === 'avstand') {                         // laser fills the length; nothing goes into the Kutt liste
+      sp.L = m; saveSp(); fillSpacingInputs(); renderSpacing();
+      const el = $('spL'); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+      return;
+    }
     const add = mode === 'listverk' ? addCm / 100 : 0;   // locked in when measured
     const it = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), no: session.nextNo++, t: Date.now(), m, add };
     session.items.push(it); saveSession();
@@ -374,9 +536,23 @@
 
   // ---- Mode ----
   document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
-    mode = b.dataset.mode; render();
-    toast(mode === 'listverk' ? `Listverk vinduer: +${fmtNum(addCm, 1)} cm på hvert mål` : 'Kutt liste: ingen tillegg');
+    mode = b.dataset.mode;
+    if (mode === 'avstand') fillSpacingInputs();
+    render();
+    toast(mode === 'listverk' ? `Listverk vinduer: +${fmtNum(addCm, 1)} cm på hvert mål`
+        : mode === 'avstand' ? 'Lik avstand: neste mål blir lengden' : 'Kutt liste: ingen tillegg');
   }));
+
+  // ---- Lik avstand inputs (recalculate while typing; don't rewrite the field being typed in) ----
+  $('spL').addEventListener('input', e => { sp.L = parseLen(e.target.value); saveSp(); renderSpacing(); });
+  $('spW').addEventListener('input', e => { sp.w = parseLen(e.target.value); saveSp(); renderSpacing(); });
+  $('spN').addEventListener('input', e => { const v = parseInt(e.target.value, 10); sp.n = Number.isFinite(v) ? v : 0; saveSp(); renderSpacing(); });
+  const stepN = d => { sp.n = Math.max(1, (Number.isInteger(sp.n) ? sp.n : 1) + d); $('spN').value = sp.n; saveSp(); renderSpacing(); };
+  $('spMinus').addEventListener('click', () => stepN(-1));
+  $('spPlus').addEventListener('click', () => stepN(1));
+  document.querySelectorAll('[data-ends]').forEach(b => b.addEventListener('click', () => { sp.ends = b.dataset.ends; saveSp(); renderSpacing(); }));
+  document.querySelectorAll('[data-calc]').forEach(b => b.addEventListener('click', () => { sp.calc = b.dataset.calc; saveSp(); renderSpacing(); }));
+  $('spG').addEventListener('input', e => { sp.g = parseLen(e.target.value); saveSp(); renderSpacing(); });
 
   // ---- Delete one piece (numbers never change), undo for 5 s ----
   $('list').addEventListener('click', e => {
@@ -406,7 +582,7 @@
   // ---- Settings ----
   $('openSettings').addEventListener('click', () => { $('addInput').value = fmtNum(addCm, 1); $('settings').showModal(); });
   document.querySelectorAll('[data-unit]').forEach(b => b.addEventListener('click', () => {
-    unit = b.dataset.unit; save(UNIT_KEY, unit); render();
+    unit = b.dataset.unit; save(UNIT_KEY, unit); fillSpacingInputs(); render();
   }));
   $('addReset').addEventListener('click', () => { $('addInput').value = fmtNum(DEFAULT_ADD_CM, 1); });
   $('settingsForm').addEventListener('submit', e => {
@@ -441,6 +617,10 @@
   });
 
   // ---- Start ----
+  // Save the app on the phone so it opens without internet (where the browser supports it).
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
   if (!navigator.bluetooth) {
     $('unsupported').classList.remove('hidden');
     $('connect').disabled = true; $('connect').style.opacity = .5;
