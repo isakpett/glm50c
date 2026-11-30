@@ -48,6 +48,7 @@
 body[data-mode="kutt"]     { --mode: var(--ink);  --mode-ink: var(--bg); }
 body[data-mode="listverk"] { --mode: var(--lv);   --mode-ink: #1F1C17; }
 body[data-mode="kalk"]     { --mode: var(--ka);   --mode-ink: var(--bg); }
+body[data-mode="lister"]   { --mode: var(--ink);  --mode-ink: var(--bg); }
 body[data-mode="custom"]   { --mode-ink: #fff; }  /* --mode set from JS */
 
 /* ---------- Base ---------- */
@@ -260,6 +261,57 @@ input.big { font-size: 38px; min-height: 64px; text-align: center; }
 .marks li { display: flex; align-items: center; gap: 14px; padding: 8px 0; border-top: 1px solid var(--line); }
 .marks li:first-child { border-top: 0; }
 .marks .pos { font-family: var(--font-cond); font-weight: 700; font-size: 26px; }
+
+/* ---------- Lister ---------- */
+.lister .seg { flex-wrap: wrap; }
+.lister #liProfiles button { flex: 1 1 40%; }
+.room { list-style: none; margin: 0 0 12px; padding: 0; }
+.corner-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 0; text-align: left; }
+.corner-row .ci { flex: none; width: 48px; display: grid; place-items: center; color: var(--ink-2); }
+.corner-row .ci svg { width: 26px; height: 26px; stroke-width: 2.5; }
+.corner-row .ct { flex: 1; min-width: 0; font-size: 18px; line-height: 1.2; }
+.corner-row .ct small { display: block; font-family: var(--font-text); font-weight: 400; font-size: 14px; color: var(--ink-2); }
+.corner-row .edit { flex: none; min-height: 40px; padding: 0 12px; display: grid; place-items: center; border-radius: var(--radius-s);
+  background: var(--surface-2); font-size: 16px; }
+.wall { padding: 10px 12px 6px; border-radius: var(--radius); background: var(--surface-2); }
+.wall-head { display: flex; align-items: center; gap: 10px; }
+.wall-name { flex: none; font-family: var(--font-cond); font-weight: 600; font-size: 17px; color: var(--ink-2); width: 48px; line-height: 1.1; }
+.wall-len { flex: 1; min-width: 0; text-align: left; font-family: var(--font-cond); font-weight: 700; font-size: 32px; line-height: 1.1;
+  white-space: nowrap; }
+.wall-len small { font-size: .55em; font-weight: 600; color: var(--ink-2); margin-left: 4px; }
+.wall .del { background: var(--surface); width: 64px; min-height: 52px; }
+.wall-split { margin-top: 10px; }
+.wall-split > span { display: block; font-family: var(--font-cond); font-weight: 600; font-size: 16px; margin-bottom: 6px; }
+.wall-split .seg { background: var(--surface); margin-bottom: 0; }
+.wall-split .seg button[aria-pressed="true"] { background: var(--surface-2); }
+.lpieces { list-style: none; margin: 8px 0 0; padding: 0; }
+.lpiece { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 0; text-align: left; border-top: 1px solid var(--line); }
+.lpiece .no { min-width: 44px; height: 44px; font-size: 21px; background: var(--rule); color: var(--rule-ink); }
+.linfo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.linfo .len { font-family: var(--font-cond); font-weight: 700; font-size: 26px; line-height: 1.1; }
+.linfo .len small { font-size: .6em; font-weight: 600; color: var(--ink-2); margin-left: 3px; }
+.linfo > small { font-family: var(--font-text); font-weight: 400; font-size: 14px; color: var(--ink-2); line-height: 1.3; }
+.lpiece .state { flex: none; font-size: 16px; color: var(--go); }
+.lpiece.done .no { background: var(--line); color: var(--ink-2); }
+.lpiece.done .len { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--ink-2); }
+.lister .result { margin-top: 4px; }
+
+.saw-ends { width: 100%; max-width: 520px; align-self: center; }
+.ends-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ends-svg .wall-line { stroke: var(--ink-2); stroke-width: 4; }
+.ends-svg .trim { fill: var(--rule); stroke: var(--rule-ink); stroke-width: 2.5; }
+.ends-svg text { fill: var(--ink-2); stroke: none; font: 600 15px var(--font-cond); text-anchor: middle; }
+.ends-text { display: flex; justify-content: space-between; gap: 16px; font-family: var(--font-cond); font-weight: 700; font-size: 21px;
+  line-height: 1.15; }
+.ends-text span { flex: 1; text-align: left; }
+.ends-text span + span { text-align: right; }
+.ends-text small { display: block; font-weight: 600; font-size: 15px; color: var(--ink-2); }
+
+select { width: 100%; min-height: 44px; padding: 0 10px; border-radius: var(--radius-s); border: 1.5px solid var(--line);
+  background: var(--surface); color: var(--ink); font: 600 17px var(--font-cond); }
+.profile-row { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.profile-inner { display: flex; align-items: center; gap: 10px; }
+.profile-inner span { flex: none; font-size: 15px; color: var(--ink-2); }
 
 /* ---------- Saw view ---------- */
 .saw { position: fixed; inset: 0; z-index: 6; background: var(--bg); display: flex; flex-direction: column;

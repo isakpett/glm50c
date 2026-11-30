@@ -13,8 +13,8 @@
   /* ======================================================================
    * 1. Config
    * ==================================================================== */
-  const APP_VERSION = '16';
-  const APP_DATE = '29.11.2026';
+  const APP_VERSION = '17';
+  const APP_DATE = '30.11.2026';
 
   // Bosch MT protocol over BLE (documented frames only – see project notes; never send guessed bytes).
   const BLE = {
@@ -31,11 +31,21 @@
     session: 'glm50c.session.v2', legacy: 'glm50c.measurements.v1', unit: 'glm50c.unit',
     addCm: 'glm50c.listverkAddCm', kerf: 'glm50c.kerfMm', run: 'glm50c.runMarks', dark: 'glm50c.laserDark',
     custom: 'glm50c.customModes', spacing: 'glm50c.spacing', senter: 'glm50c.senter', calc: 'glm50c.calc',
+    lister: 'glm50c.lister',
   };
   const UNITS = { m: { f: 1, d: 3 }, cm: { f: 100, d: 1 }, mm: { f: 1000, d: 0 } };
   const DEFAULTS = { addCm: 1.4, kerfMm: 3 };
   const CALC_DEFAULTS = { stCC: 0.6, stW: 0.048, plPW: 1.2, plPH: 2.4, plS: 10, klB: 0.145 };
   const PALETTE = ['#7C5CD6', '#D6457F', '#0E8AA8', '#5E8C1A', '#C2362B', '#8A6A12'];
+
+  // Lister: trim profiles. depthMm = how far the trim sticks out from the wall; inner = default for inside corners.
+  const LISTER_PROFILES = [
+    { id: 'gulv', name: 'Gulvlist 12×58', depthMm: 12, inner: 'rett' },
+    { id: 'tak', name: 'Taklist 31×24', depthMm: 24, inner: 'kontra' },
+  ];
+  const LISTER_DEFAULTS = { stockM: 4.8, extraMm: 0 };
+  const CORNER_NAMES = { inn: 'Innvendig hjørne', ut: 'Utvendig hjørne', rett: 'Rett ende' };
+  const JOIN_NAMES = { rett: 'Rett kapp', kontra: 'Kontrakutt', gjaer: 'Gjæring 45°' };
 
   /* ======================================================================
    * 2. Helpers
@@ -79,6 +89,7 @@
   const parseNumber = s => { const v = parseFloat(String(s).replace(/\s/g, '').replace(',', '.').replace('−', '-')); return Number.isFinite(v) ? v : null; };
   const parseLen = s => { const v = parseNumber(s); return v == null ? null : v / unitInfo().f; };
   const signedCm = cm => `${cm < 0 ? '−' : '+'}${fmtNum(Math.abs(cm), 1)} cm`;
+  const fmtM = m => numberFormat(0, 2).format(m);                                // plain metres, e.g. "4,8"
 
   /* ======================================================================
    * 3. State (stored only on this phone)
@@ -114,11 +125,22 @@
   const saveSenter = () => store.set(KEYS.senter, senter);
   const saveCalc = () => store.set(KEYS.calc, calc);
 
+  // Lister: one room at a time. Walls go round the room to the right; wall i starts where wall i−1 ends.
+  // A corner is { type: 'inn' | 'ut' | 'rett', join: null | 'rett' | 'kontra' | 'gjaer' } (join null = profile default).
+  // The last wall's end type 'start' closes the room: it ends in the first wall's start corner.
+  const lister = Object.assign({
+    profiles: LISTER_PROFILES.map(p => ({ ...p })), profileId: 'gulv', ...LISTER_DEFAULTS,
+    start: { type: 'inn', join: null }, nextEnd: 'inn', walls: [], cut: [],
+  }, store.get(KEYS.lister, {}));
+  if (!Array.isArray(lister.profiles) || !lister.profiles.length) lister.profiles = LISTER_PROFILES.map(p => ({ ...p }));
+  const saveLister = () => store.set(KEYS.lister, lister);
+
   const ui = {
     mode: 'kutt',               // always opens in Kutt liste, so an addition is never on by surprise
     showing: 'newest',          // big number: newest piece, or 'next' (lowest number left) after a delete
     calcTarget: null,           // calculator field the laser fills
-    editingId: null,
+    dialogSave: null,           // what the length dialog does on Lagre
+    cornerRef: null,            // corner being edited: 'start' or wall index
   };
 
   /* ======================================================================
@@ -178,12 +200,82 @@
     return best;
   }
 
+  // ---- Lister ----
+  // Lengths are long point to long point. d = how far the trim sticks out from the wall.
+  // At an inside corner the wall measured first runs into the corner ('gjennom');
+  // the next one is cut against it ('mot'). Closing the room: the first wall runs through.
+  const listerProfile = () => lister.profiles.find(p => p.id === lister.profileId) || lister.profiles[0];
+  const roomClosed = () => lister.walls.length > 0 && lister.walls[lister.walls.length - 1].end.type === 'start';
+  const startCornerOf = i => (i === 0 ? lister.start : lister.walls[i - 1].end);
+  const endCornerOf = i => (lister.walls[i].end.type === 'start' ? lister.start : lister.walls[i].end);
+  const joinOf = (corner, prof) => corner.join || prof.inner;
+
+  function endCut(corner, role, d, prof) {
+    if (corner.type === 'ut') return { off: d, cut: 'front', text: 'Gjæring 45°, lang spiss foran' };
+    if (corner.type !== 'inn') return { off: 0, cut: 'square', text: 'Rett kapp' };
+    const join = joinOf(corner, prof);
+    if (join === 'gjaer') return { off: 0, cut: 'back', text: 'Gjæring 45°, lang spiss bak' };
+    if (role === 'gjennom') return { off: 0, cut: 'square', text: 'Rett kapp, helt inn i hjørnet' };
+    if (join === 'kontra') return { off: 0, cut: 'cope', text: 'Kontrakutt, skjær bakover 12–14°' };
+    return { off: -d, cut: 'square', text: 'Rett kapp, inntil lista i hjørnet' };
+  }
+  // 45° joint on a long wall: the first piece ends long point back, the next starts long point front (they overlap by d).
+  const JOINT_END = { cut: 'back', text: 'Skjøt 45°, lang spiss bak' };
+  const JOINT_START = { cut: 'front', text: 'Skjøt 45°, lang spiss foran' };
+
+  // Split one wall's trim into pieces no longer than a stock length. split: 'hel' | 'midt' | first piece length (m).
+  function splitLengths(total, d, stock, split) {
+    if (total <= stock + 1e-9 || !(stock > d)) return [total];
+    if (split === 'midt') {
+      let n = 2;
+      while ((total + (n - 1) * d) / n > stock + 1e-9) n++;
+      return Array(n).fill((total + (n - 1) * d) / n);
+    }
+    const out = [];
+    let rest = total;
+    if (typeof split === 'number' && split > d && split < total) { out.push(Math.min(split, stock)); rest = total - out[0] + d; }
+    while (rest > stock + 1e-9) { out.push(stock); rest = rest - stock + d; }
+    out.push(rest);
+    return out;
+  }
+
+  // How many stock lengths the pieces need (first fit, longest first, one blade between pieces).
+  function boardsNeeded(lengths, stock, kerf) {
+    const boards = [];
+    for (const len of lengths.slice().sort((a, b) => b - a)) {
+      let b = boards.find(x => x.free >= len + (x.count ? kerf : 0) - 1e-9);
+      if (!b) boards.push(b = { free: stock, count: 0 });
+      b.free -= len + (b.count ? kerf : 0);
+      b.count++;
+    }
+    return { n: boards.length, rest: boards.reduce((s, b) => s + Math.max(0, b.free), 0) };
+  }
+
+  function listerPlan() {
+    const prof = listerProfile(), d = prof.depthMm / 1000, count = lister.walls.length, closed = roomClosed();
+    let no = 0;
+    const walls = lister.walls.map((w, i) => {
+      const a = endCut(startCornerOf(i), i === 0 ? 'gjennom' : 'mot', d, prof);
+      const b = endCut(endCornerOf(i), closed && i === count - 1 ? 'mot' : 'gjennom', d, prof);
+      const total = w.m + a.off + b.off + lister.extraMm / 1000;
+      const lengths = total > 0.01 ? splitLengths(total, d, lister.stockM, w.split) : [];
+      const pieces = lengths.map((len, k) => {
+        const key = `${w.id}:${k}`;
+        return { key, no: ++no, len, wallNo: i + 1, cut: lister.cut.includes(key),
+          left: k === 0 ? a : JOINT_START, right: k === lengths.length - 1 ? b : JOINT_END };
+      });
+      return { w, i, pieces, joints: lengths.length - 1 };
+    });
+    const pieces = walls.flatMap(x => x.pieces);
+    return { prof, walls, pieces, closed, boards: boardsNeeded(pieces.map(p => p.len), lister.stockM, settings.kerfMm / 1000) };
+  }
+
   /* ======================================================================
    * 5. Rendering
    * ==================================================================== */
   function render(flashId) {
     if (customOf(ui.mode) === undefined && ui.mode.startsWith('c:')) ui.mode = 'kutt';   // its custom mode was deleted
-    const inCalc = ui.mode === 'kalk';
+    const inCalc = ui.mode === 'kalk', inLister = ui.mode === 'lister';
     const custom = customOf(ui.mode);
 
     document.body.dataset.mode = custom ? 'custom' : ui.mode;
@@ -193,10 +285,12 @@
     renderBottomBar(inCalc);
 
     $('readoutCard').classList.toggle('hidden', inCalc);
-    $('listCard').classList.toggle('hidden', inCalc);
+    $('listCard').classList.toggle('hidden', inCalc || inLister);
+    $('listerCard').classList.toggle('hidden', !inLister);
     $('calcCard').classList.toggle('hidden', !inCalc);
 
     if (inCalc) renderCalc();
+    else if (inLister) renderLister(flashId);
     else renderMeasuring(flashId);
     markLaserTarget();
   }
@@ -227,6 +321,7 @@
     bar.classList.toggle('measure-only', inCalc);
     $('measureBtn').classList.toggle('hidden', !canMeasure);
     ['addManual', 'openSaw', 'newSession'].forEach(id => $(id).classList.toggle('hidden', inCalc));
+    $('newSession').textContent = ui.mode === 'lister' ? 'Nytt rom' : 'Ny økt';
     document.body.classList.toggle('has-bottombar', show);
   }
 
@@ -291,6 +386,7 @@
 
   function renderSaw(pieces, marks) {
     const [cur, next] = pieces;
+    $('sawEnds').classList.add('hidden');
     $('sawLeft').textContent = pieces.length ? `${pieces.length} igjen` : '';
     $('sawCut').disabled = !cur;
     $('sawNext').classList.toggle('hidden', !next);
@@ -309,6 +405,215 @@
     $('sawMark').replaceChildren(...(marks ? [el('small', { textContent: 'Lengde' }), `${fmt(finalLength(cur))} ${settings.unit}`] : []));
     if (next) $('sawNext').textContent = `Deretter #${next.no}: ${fmt(finalLength(next))} ${settings.unit}` +
       (marks ? `, merk ved ${fmt(marks.get(next.id))}` : '');
+  }
+
+  // ---- Lister ----
+  const CORNER_ICONS = {
+    inn: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v15h15"/></svg>',
+    ut: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h15v15"/></svg>',
+    rett: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h10M14 5v14"/></svg>',
+  };
+  const cornerText = (corner, prof) => corner.type === 'inn'
+    ? `${CORNER_NAMES.inn}, ${JOIN_NAMES[joinOf(corner, prof)].toLowerCase()}` : CORNER_NAMES[corner.type];
+
+  function renderLister(flashId) {
+    const plan = listerPlan(), { prof, closed } = plan, count = lister.walls.length;
+
+    // Readout: the newest wall
+    const last = lister.walls[count - 1];
+    $('lvBadge').classList.remove('hidden');
+    $('lvBadge').textContent = prof.name;
+    $('which').classList.remove('next');
+    $('which').textContent = `Vegg ${last ? count : 1}`;
+    if (last) {
+      setValue($('value'), fmt(last.m), settings.unit);
+      setParts($('sub'), [closed ? 'Rommet er lukket' : `Neste: vegg ${count + 1}`]);
+    } else {
+      $('value').textContent = '–';
+      setParts($('sub'), [laser.connected() ? 'Mål første vegg fra hjørne til hjørne' : 'Koble til laseren, eller trykk «Legg til»']);
+    }
+    if (flashId) flash($('value'));
+    $('sawPlank').classList.add('hidden');
+
+    // Choices
+    $('liProfiles').replaceChildren(...lister.profiles.map(p => {
+      const b = el('button', { type: 'button', textContent: p.name });
+      b.dataset.profile = p.id;
+      b.setAttribute('aria-pressed', p.id === prof.id);
+      return b;
+    }));
+    $('liStartField').classList.toggle('hidden', count > 0);
+    document.querySelectorAll('[data-start]').forEach(b => b.setAttribute('aria-pressed', b.dataset.start === lister.start.type));
+    $('liEndField').classList.toggle('hidden', closed);
+    $('liEndLabel').textContent = `Vegg ${count + 1} slutter i`;
+    document.querySelectorAll('[data-end]').forEach(b => {
+      b.setAttribute('aria-pressed', b.dataset.end === lister.nextEnd);
+      if (b.dataset.end === 'start') b.disabled = count < 2;
+    });
+
+    // Room: corner, wall, corner, wall … corner
+    const rows = [];
+    if (count) rows.push(cornerRow(lister.start, 'start', prof, 'Start'));
+    for (const x of plan.walls) {
+      rows.push(wallRow(x, flashId));
+      const isLast = x.i === count - 1;
+      if (isLast && closed) rows.push(cornerRow(lister.start, 'start', prof, 'Tilbake til start'));
+      else rows.push(cornerRow(x.w.end, x.i, prof, isLast ? 'Slutt' : ''));
+    }
+    $('liRoom').replaceChildren(...rows);
+    $('liEmpty').classList.toggle('hidden', count > 0);
+    $('liCount').textContent = count ? `${count} ${count === 1 ? 'vegg' : 'vegger'}` : '';
+
+    // Totals
+    $('liTotals').classList.toggle('hidden', !plan.pieces.length);
+    if (plan.pieces.length) {
+      const total = plan.pieces.reduce((s, p) => s + p.len, 0);
+      $('liBoardsLabel').textContent = `Lister à ${fmtM(lister.stockM)} m`;
+      setValue($('liBoards'), plan.boards.n, plan.boards.n === 1 ? 'list' : 'lister');
+      $('liSum').textContent = `${plan.pieces.length} stykker, totalt ${fmtM(total)} m. Til overs ca. ${fmtM(plan.boards.rest)} m.` +
+        (lister.extraMm ? ` Tillegg ${fmtOptional(lister.extraMm)} mm per vegg.` : '');
+    }
+    if (!$('saw').classList.contains('hidden')) renderSawLister(plan);
+  }
+
+  function cornerRow(corner, ref, prof, label) {
+    const b = el('button', { type: 'button', className: 'corner-row' },
+      el('span', { className: 'ci', innerHTML: CORNER_ICONS[corner.type] || CORNER_ICONS.inn }),
+      el('span', { className: 'ct' }, label ? el('small', { textContent: label }) : null, cornerText(corner, prof)),
+      el('span', { className: 'edit', textContent: 'Endre' }));
+    b.dataset.corner = ref;
+    return el('li', { className: 'corner' }, b);
+  }
+
+  function wallRow(x, flashId) {
+    const { w, i } = x;
+    const len = el('button', { type: 'button', className: 'wall-len' });
+    setValue(len, fmt(w.m), settings.unit);
+    len.dataset.editWall = w.id;
+    len.setAttribute('aria-label', `Endre lengden på vegg ${i + 1}`);
+    const del = el('button', { type: 'button', className: 'del', innerHTML: TRASH_ICON });
+    del.append('Slett');
+    del.dataset.delWall = w.id;
+    del.setAttribute('aria-label', `Slett vegg ${i + 1}`);
+    const head = el('div', { className: 'wall-head' }, el('span', { className: 'wall-name', textContent: `Vegg ${i + 1}` }), len, del);
+
+    let split = null;
+    if (x.joints) {
+      const current = typeof w.split === 'number' ? 'eget' : w.split;
+      const seg = el('div', { className: 'seg' }, ...[['hel', 'Hel list først'], ['midt', 'Midt på'], ['eget', 'Eget mål']].map(([k, t]) => {
+        const b = el('button', { type: 'button', textContent: t });
+        Object.assign(b.dataset, { split: k, wall: w.id });
+        b.setAttribute('aria-pressed', k === current);
+        return b;
+      }));
+      split = el('div', { className: 'wall-split' },
+        el('span', { textContent: `Skjøt 45°, veggen er lengre enn ${fmtM(lister.stockM)} m` }), seg);
+    }
+    const pieces = x.pieces.length
+      ? el('ul', { className: 'lpieces' }, ...x.pieces.map(pieceLine))
+      : el('p', { className: 'result-error', textContent: 'Veggen er for kort for disse hjørnene' });
+    return el('li', { className: 'wall' + (w.id === flashId ? ' flash' : '') }, head, split, pieces);
+  }
+
+  function pieceLine(p) {
+    const len = el('span', { className: 'len' });
+    setValue(len, fmt(p.len), settings.unit);
+    const b = el('button', { type: 'button', className: 'lpiece' + (p.cut ? ' done' : '') },
+      el('span', { className: 'no', textContent: p.no }),
+      el('span', { className: 'linfo' }, len,
+        el('small', { textContent: `Venstre: ${p.left.text}` }), el('small', { textContent: `Høyre: ${p.right.text}` })),
+      el('span', { className: 'state', textContent: p.cut ? 'Kuttet' : '' }));
+    b.dataset.piece = p.key;
+    b.setAttribute('aria-label', `#${p.no}, ${fmt(p.len)} ${settings.unit}${p.cut ? ', kuttet' : ''}. Trykk for å merke som ${p.cut ? 'ikke kuttet' : 'kuttet'}.`);
+    return el('li', {}, b);
+  }
+
+  // Seen from above with the wall at the top: the trim, its two end cuts and which side is the front.
+  function endsDiagram(p) {
+    const X0 = 10, X1 = 310, T = 26, B = 82, D = B - T;     // depth drawn larger than life so the angles are easy to read
+    const edge = (x, dir, cut) => {          // dir +1 = left end, −1 = right end; returns [top x, bottom x]
+      if (cut === 'back' || cut === 'cope') return [x, x + dir * D];
+      if (cut === 'front') return [x + dir * D, x];
+      return [x, x];
+    };
+    const [lt, lb] = edge(X0, 1, p.left.cut), [rt, rb] = edge(X1, -1, p.right.cut);
+    // A cope is drawn as a curve bowed into the piece.
+    const scoop = (a, b, dir) => `Q ${(a + b) / 2 + dir * D * 0.45} ${(T + B) / 2} `;
+    let d = `M ${lt} ${T} L ${rt} ${T} `;
+    d += p.right.cut === 'cope' ? scoop(rt, rb, -1) + `${rb} ${B} ` : `L ${rb} ${B} `;
+    d += `L ${lb} ${B} `;
+    d += p.left.cut === 'cope' ? scoop(lb, lt, 1) + `${lt} ${T} ` : `L ${lt} ${T} `;
+    const svg = `<svg class="ends-svg" viewBox="0 0 320 104" role="img" aria-label="Kapp i begge ender, sett ovenfra">
+      <line class="wall-line" x1="0" y1="20" x2="320" y2="20"/><text x="160" y="14">Vegg</text>
+      <path class="trim" d="${d}Z"/><text x="160" y="101">Forside</text></svg>`;
+    return el('div', { className: 'ends' }, el('div', { innerHTML: svg }),
+      el('div', { className: 'ends-text' },
+        el('span', {}, el('small', { textContent: 'Venstre' }), p.left.text),
+        el('span', {}, el('small', { textContent: 'Høyre' }), p.right.text)));
+  }
+
+  function renderSawLister(plan) {
+    const left = plan.pieces.filter(p => !p.cut), [cur, next] = left;
+    $('sawLeft').textContent = left.length ? `${left.length} igjen` : '';
+    $('sawCut').disabled = !cur;
+    $('sawNext').classList.toggle('hidden', !next);
+    $('sawLabel').classList.add('hidden');
+    $('sawMark').replaceChildren();
+    $('sawEnds').classList.toggle('hidden', !cur);
+    if (!cur) {
+      $('sawNo').textContent = '';
+      $('sawLen').textContent = plan.pieces.length ? 'Alt er kuttet' : 'Ingen vegger ennå';
+      $('sawRaw').textContent = '';
+      return;
+    }
+    $('sawNo').textContent = '#' + cur.no;
+    setValue($('sawLen'), fmt(cur.len), settings.unit);
+    $('sawRaw').textContent = `Vegg ${cur.wallNo}, ${plan.prof.name}. Fra lang spiss til lang spiss.`;
+    $('sawEnds').replaceChildren(endsDiagram(cur));
+    if (next) $('sawNext').textContent = `Deretter #${next.no}: ${fmt(next.len)} ${settings.unit}`;
+  }
+
+  function renderCornerDialog() {
+    const corner = cornerByRef(ui.cornerRef), prof = listerProfile();
+    if (!corner) return;
+    const i = ui.cornerRef;
+    $('cdTitle').textContent = i === 'start'
+      ? (roomClosed() ? `Hjørnet mellom vegg ${lister.walls.length} og vegg 1` : 'Starten av vegg 1')
+      : i === lister.walls.length - 1 ? `Slutten av vegg ${i + 1}` : `Hjørnet mellom vegg ${i + 1} og ${i + 2}`;
+    document.querySelectorAll('[data-ctype]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctype === corner.type));
+    $('cdJoinField').classList.toggle('hidden', corner.type !== 'inn');
+    document.querySelectorAll('[data-join]').forEach(b => b.setAttribute('aria-pressed', b.dataset.join === joinOf(corner, prof)));
+    $('cdHint').textContent = `Standard for ${prof.name}: ${JOIN_NAMES[prof.inner].toLowerCase()}. ` +
+      'Veggen som er målt først, går helt inn i hjørnet.';
+  }
+
+  function renderProfileEditor() {
+    $('profileList').replaceChildren(...lister.profiles.map(p => {
+      const name = el('input', { type: 'text', className: 'cname', value: p.name, placeholder: 'Navn' });
+      name.setAttribute('aria-label', 'Navn på list');
+      const depth = el('input', { type: 'text', className: 'cadd', value: fmtOptional(p.depthMm), inputMode: 'decimal' });
+      depth.setAttribute('aria-label', 'Tykkelse ut fra veggen i mm');
+      const inner = el('select', { className: 'cselect' }, ...Object.entries(JOIN_NAMES).map(([k, t]) =>
+        el('option', { value: k, textContent: t, selected: k === p.inner })));
+      inner.setAttribute('aria-label', 'Innvendige hjørner');
+      const del = el('button', { type: 'button', textContent: '✕', disabled: lister.profiles.length < 2 });
+      del.setAttribute('aria-label', `Slett ${p.name}`);
+      name.addEventListener('input', () => { p.name = name.value.trim() || 'Uten navn'; saveLister(); render(); });
+      depth.addEventListener('change', () => {
+        const v = parseNumber(depth.value);
+        if (v == null || v < 0 || v > 200) { depth.value = fmtOptional(p.depthMm); toast('Skriv tykkelsen i mm, for eksempel 12'); return; }
+        p.depthMm = v; depth.value = fmtOptional(v); saveLister(); render();
+      });
+      inner.addEventListener('change', () => { p.inner = inner.value; saveLister(); render(); });
+      del.addEventListener('click', () => {
+        lister.profiles = lister.profiles.filter(x => x !== p);
+        if (lister.profileId === p.id) lister.profileId = lister.profiles[0].id;
+        saveLister(); renderProfileEditor(); render();
+      });
+      return el('div', { className: 'profile-row' },
+        el('div', { className: 'custom-row' }, name, depth, del),
+        el('label', { className: 'profile-inner' }, el('span', { textContent: 'Innvendige hjørner' }), inner));
+    }));
   }
 
   // ---- Calculators ----
@@ -611,6 +916,7 @@
    * ==================================================================== */
   function addMeasurement(m) {
     if (ui.mode === 'kalk') return fillCalcFromLaser(m);
+    if (ui.mode === 'lister') return addWall(m);
     const ma = modeAddition();
     const it = { id: uid(), no: session.nextNo++, t: Date.now(), m, add: ma.add };
     if (ma.tag) Object.assign(it, { tag: ma.tag, tagColor: ma.color });
@@ -665,27 +971,111 @@
     else toast('Ny økt startet. Nummer starter på 1.');
   }
 
-  function openMeasureDialog(id) {
-    const it = id ? session.items.find(i => i.id === id) : null;
-    if (id && !it) return;
-    ui.editingId = it ? it.id : null;
-    const ma = modeAddition();
-    $('mdTitle').textContent = it ? `Endre #${it.no}` : 'Legg til mål';
-    $('mdLabel').textContent = `${it && it.add ? 'Målt lengde' : 'Lengde'} (${settings.unit})`;
-    $('mdInput').value = it ? fmt(it.m) : '';
-    $('mdHint').textContent = it
-      ? (it.add ? `Tillegget på ${fmt(it.add)} ${settings.unit} beholdes. Nummeret endres ikke.` : 'Nummeret endres ikke.')
-      : (ma.add ? `${ma.label}: ${signedCm(ma.cm)} legges til, som ved laser-mål.` : `Får nummer #${session.nextNo}.`);
+  // One length dialog for everything: title, label, start value (m), hint, and what Lagre does.
+  function openLengthDialog({ title, label, value, hint, onSave }) {
+    ui.dialogSave = onSave;
+    $('mdTitle').textContent = title;
+    $('mdLabel').textContent = `${label} (${settings.unit})`;
+    $('mdInput').value = value ? fmtInput(value) : '';
+    $('mdHint').textContent = hint;
     $('measureDialog').showModal();
     setTimeout(() => $('mdInput').select(), 50);
+  }
+
+  function openMeasureDialog(id) {
+    if (ui.mode === 'lister') {
+      return openLengthDialog({ title: `Legg til vegg ${lister.walls.length + 1}`, label: 'Lengde', value: null,
+        hint: 'Fra hjørne til hjørne, langs veggen.', onSave: addWall });
+    }
+    const it = id ? session.items.find(i => i.id === id) : null;
+    if (id && !it) return;
+    const ma = modeAddition();
+    openLengthDialog({
+      title: it ? `Endre #${it.no}` : 'Legg til mål',
+      label: it && it.add ? 'Målt lengde' : 'Lengde',
+      value: it ? it.m : null,
+      hint: it
+        ? (it.add ? `Tillegget på ${fmt(it.add)} ${settings.unit} beholdes. Nummeret endres ikke.` : 'Nummeret endres ikke.')
+        : (ma.add ? `${ma.label}: ${signedCm(ma.cm)} legges til, som ved laser-mål.` : `Får nummer #${session.nextNo}.`),
+      onSave: m => {
+        if (!it) { addMeasurement(m); return; }
+        it.m = m; saveSession(); render(); toast(`#${it.no} endret til ${fmt(finalLength(it))} ${settings.unit}`);
+      },
+    });
   }
 
   function saveMeasureDialog(event) {
     const m = parseLen($('mdInput').value);
     if (m == null || m <= 0 || m > 100) { event.preventDefault(); toast(`Skriv lengden i ${settings.unit}`); return; }
-    if (!ui.editingId) { addMeasurement(m); return; }
-    const it = session.items.find(i => i.id === ui.editingId);
-    if (it) { it.m = m; saveSession(); render(); toast(`#${it.no} endret til ${fmt(finalLength(it))} ${settings.unit}`); }
+    if (ui.dialogSave) ui.dialogSave(m);
+  }
+
+  // ---- Lister ----
+  function addWall(m) {
+    if (roomClosed()) { toast('Rommet er lukket. Slett siste vegg eller start nytt rom.'); return; }
+    const closes = lister.nextEnd === 'start' && lister.walls.length >= 2;
+    const w = { id: uid(), t: Date.now(), m, split: 'hel', end: { type: closes ? 'start' : lister.nextEnd === 'start' ? 'inn' : lister.nextEnd, join: null } };
+    lister.walls.push(w);
+    if (lister.nextEnd === 'start') lister.nextEnd = 'inn';
+    saveLister();
+    render(w.id);
+    if (closes) toast('Rommet er lukket');
+  }
+
+  const clearCutFor = wallId => { lister.cut = lister.cut.filter(k => !k.startsWith(wallId + ':')); };
+
+  function editWall(id) {
+    const i = lister.walls.findIndex(w => w.id === id), w = lister.walls[i];
+    if (!w) return;
+    openLengthDialog({ title: `Endre vegg ${i + 1}`, label: 'Lengde', value: w.m, hint: 'Fra hjørne til hjørne, langs veggen.',
+      onSave: m => { w.m = m; clearCutFor(w.id); saveLister(); render(); toast(`Vegg ${i + 1} endret til ${fmt(m)} ${settings.unit}`); } });
+  }
+
+  function deleteWall(id) {
+    const i = lister.walls.findIndex(w => w.id === id);
+    if (i < 0) return;
+    const [gone] = lister.walls.splice(i, 1), cutBefore = lister.cut.slice();
+    clearCutFor(gone.id);
+    saveLister(); render();
+    toast(`Slettet vegg ${i + 1}`, 'Angre', () => { lister.walls.splice(i, 0, gone); lister.cut = cutBefore; saveLister(); render(); });
+  }
+
+  function setSplit(wallId, kind) {
+    const i = lister.walls.findIndex(w => w.id === wallId), w = lister.walls[i];
+    if (!w) return;
+    if (kind !== 'eget') { w.split = kind; clearCutFor(w.id); saveLister(); render(); return; }
+    openLengthDialog({ title: `Skjøt på vegg ${i + 1}`, label: 'Første stykke',
+      value: typeof w.split === 'number' ? w.split : null,
+      hint: `Fra starten av lista til lang spiss på skjøten. Høyst ${fmtM(lister.stockM)} m.`,
+      onSave: m => {
+        if (m > lister.stockM + 1e-9) { toast(`Høyst ${fmtM(lister.stockM)} m`); return; }
+        w.split = m; clearCutFor(w.id); saveLister(); render();
+      } });
+  }
+
+  const cornerByRef = ref => ref === 'start' ? lister.start
+    : lister.walls[ref] ? (lister.walls[ref].end.type === 'start' ? lister.start : lister.walls[ref].end) : null;
+
+  function openCornerDialog(ref) {
+    ui.cornerRef = ref === 'start' ? 'start' : Number(ref);
+    renderCornerDialog();
+    $('cornerDialog').showModal();
+  }
+
+  function toggleCut(key, verb) {
+    const was = lister.cut.includes(key);
+    lister.cut = was ? lister.cut.filter(k => k !== key) : lister.cut.concat(key);
+    saveLister(); render();
+    const p = listerPlan().pieces.find(x => x.key === key);
+    if (!was && p) toast(`${verb || 'Kuttet'} #${p.no}`, 'Angre', () => { lister.cut = lister.cut.filter(k => k !== key); saveLister(); render(); });
+  }
+
+  function startNewRoom() {
+    const previous = JSON.parse(JSON.stringify({ walls: lister.walls, cut: lister.cut, start: lister.start, nextEnd: lister.nextEnd }));
+    Object.assign(lister, { walls: [], cut: [], start: { type: 'inn', join: null }, nextEnd: 'inn' });
+    saveLister(); render();
+    if (previous.walls.length) toast('Nytt rom startet', 'Angre', () => { Object.assign(lister, previous); saveLister(); render(); });
+    else toast('Nytt rom startet');
   }
 
   function exportCsv() {
@@ -719,13 +1109,20 @@
     $('addInput').value = fmtNum(settings.addCm, 1);
     $('kerfInput').value = fmtOptional(settings.kerfMm);
     $('darkToggle').setAttribute('aria-pressed', settings.laserDark);
+    $('stockInput').value = fmtM(lister.stockM);
+    $('extraInput').value = fmtOptional(lister.extraMm);
     renderCustomEditor();
+    renderProfileEditor();
     $('settings').showModal();
   }
   function saveSettings(event) {
     const add = parseNumber($('addInput').value), kerf = parseNumber($('kerfInput').value);
+    const stock = parseNumber($('stockInput').value), extra = parseNumber($('extraInput').value || '0');
     if (add == null || add < 0 || add > 100) { event.preventDefault(); toast('Skriv tillegget i cm, for eksempel 1,4'); return; }
     if (kerf == null || kerf < 0 || kerf > 20) { event.preventDefault(); toast('Skriv sagbladet i mm, for eksempel 3'); return; }
+    if (stock == null || stock < 0.5 || stock > 12) { event.preventDefault(); toast('Skriv listelengden i meter, for eksempel 4,8'); return; }
+    if (extra == null || Math.abs(extra) > 50) { event.preventDefault(); toast('Skriv tillegget i mm, for eksempel 1'); return; }
+    lister.stockM = stock; lister.extraMm = Math.round(extra * 10) / 10; saveLister();
     settings.kerfMm = Math.round(kerf * 10) / 10; store.set(KEYS.kerf, settings.kerfMm);
     const newAdd = Math.round(add * 100) / 100;
     if (newAdd !== settings.addCm) { settings.addCm = newAdd; store.set(KEYS.addCm, newAdd); toast(`Tillegg satt til ${fmtNum(newAdd, 1)} cm`); }
@@ -755,7 +1152,43 @@
     b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const ma = modeAddition();
     toast(ui.mode === 'kalk' ? 'Laseren fyller feltet merket ◉ laser'
+      : ui.mode === 'lister' ? 'Lister: mål vegg for vegg rundt rommet'
       : ui.mode === 'kutt' ? 'Kutt liste: ingen tillegg' : `${ma.label}: ${signedCm(ma.cm)} på hvert mål`);
+  });
+
+  // Lister
+  on('listerCard', 'click', e => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    const ds = t.dataset;
+    if (ds.profile) { lister.profileId = ds.profile; saveLister(); render(); return; }
+    if (ds.start) { lister.start.type = ds.start; saveLister(); render(); return; }
+    if (ds.end) { lister.nextEnd = ds.end; saveLister(); render(); return; }
+    if (ds.corner != null) { openCornerDialog(ds.corner); return; }
+    if (ds.editWall) { editWall(ds.editWall); return; }
+    if (ds.delWall) { deleteWall(ds.delWall); return; }
+    if (ds.split) { setSplit(ds.wall, ds.split); return; }
+    if (ds.piece) toggleCut(ds.piece);
+  });
+  on('cornerDialog', 'click', e => {
+    const corner = cornerByRef(ui.cornerRef);
+    const type = e.target.closest('[data-ctype]'), join = e.target.closest('[data-join]');
+    if (!corner || !(type || join)) return;
+    if (type) corner.type = type.dataset.ctype;
+    if (join) corner.join = join.dataset.join === listerProfile().inner ? null : join.dataset.join;
+    // Lengths of the two walls at this corner may change: forget their "cut" marks.
+    const r = ui.cornerRef, n = lister.walls.length;
+    const touched = r === 'start' ? [0, roomClosed() ? n - 1 : -1] : [r, r + 1];
+    touched.forEach(i => { if (lister.walls[i]) clearCutFor(lister.walls[i].id); });
+    saveLister(); renderCornerDialog(); render();
+  });
+  closeOnBackdrop('cornerDialog');
+  on('addProfile', 'click', () => {
+    lister.profiles.push({ id: uid(), name: 'Ny list', depthMm: 12, inner: 'rett' });
+    saveLister(); renderProfileEditor(); render();
+    const inputs = $('profileList').querySelectorAll('.cname');
+    const last = inputs[inputs.length - 1];
+    if (last) { last.focus(); last.select(); }
   });
 
   // List
@@ -782,6 +1215,16 @@
 
   // New session: always asks first
   on('newSession', 'click', () => {
+    if (ui.mode === 'lister') {
+      const w = lister.walls.length;
+      $('confirmNewTitle').textContent = 'Starte nytt rom?';
+      $('confirmNewYes').textContent = 'Start nytt rom';
+      $('confirmNewText').textContent = w ? `${w} ${w === 1 ? 'vegg' : 'vegger'} i rommet blir slettet.` : 'Rommet er tomt.';
+      $('confirmNew').showModal();
+      return;
+    }
+    $('confirmNewTitle').textContent = 'Starte ny økt?';
+    $('confirmNewYes').textContent = 'Start ny økt';
     const n = session.items.length;
     $('confirmNewText').textContent = n
       ? `${n} mål i listen blir slettet, og nummer starter på 1 igjen.`
@@ -789,7 +1232,7 @@
     $('confirmNew').showModal();
   });
   on('confirmNewNo', 'click', () => $('confirmNew').close());
-  on('confirmNewYes', 'click', () => { $('confirmNew').close(); startNewSession(); });
+  on('confirmNewYes', 'click', () => { $('confirmNew').close(); if (ui.mode === 'lister') startNewRoom(); else startNewSession(); });
   closeOnBackdrop('confirmNew');
 
   // Saw view
@@ -797,8 +1240,13 @@
   on('sawClose', 'click', closeSaw);
   on('sawPlank', 'click', newPlank);
   on('sawCut', 'click', () => {
-    const cur = sortedPieces()[0];
-    if (cur) deletePiece(cur.id, 'Kuttet');
+    if (ui.mode === 'lister') {
+      const cur = listerPlan().pieces.find(p => !p.cut);
+      if (cur) toggleCut(cur.key, 'Kuttet');
+    } else {
+      const cur = sortedPieces()[0];
+      if (cur) deletePiece(cur.id, 'Kuttet');
+    }
     if (navigator.vibrate) navigator.vibrate(20);
   });
 

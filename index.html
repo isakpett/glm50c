@@ -26,6 +26,7 @@
   <nav id="modeRow" class="modes" aria-label="Modus">
     <button type="button" data-mode="kutt">Kutt liste</button>
     <button type="button" data-mode="listverk">Listverk vinduer</button>
+    <button type="button" data-mode="lister">Lister</button>
     <button type="button" data-mode="kalk" id="modeKalk">Kalkulatorer</button>
   </nav>
 </header>
@@ -63,6 +64,40 @@
     </button>
     <ul id="list" class="pieces"></ul>
     <p id="empty" class="empty">Ingen mål ennå. Trykk på måleknappen på laseren, eller «Legg til» for å skrive inn.</p>
+  </section>
+
+  <!-- Lister: floor and ceiling trim, wall by wall round the room -->
+  <section id="listerCard" class="panel lister hidden">
+    <div class="field"><span>List</span>
+      <div id="liProfiles" class="seg" role="group" aria-label="List"></div>
+    </div>
+    <div id="liStartField" class="field"><span>Vegg 1 starter i</span>
+      <div class="seg" role="group" aria-label="Vegg 1 starter i">
+        <button type="button" data-start="inn">Innvendig</button>
+        <button type="button" data-start="ut">Utvendig</button>
+        <button type="button" data-start="rett">Rett ende</button>
+      </div>
+    </div>
+    <div id="liEndField" class="field"><span id="liEndLabel">Vegg 1 slutter i</span>
+      <div class="seg grid2" role="group" aria-label="Veggen slutter i">
+        <button type="button" data-end="inn">Innvendig hjørne</button>
+        <button type="button" data-end="ut">Utvendig hjørne</button>
+        <button type="button" data-end="rett">Rett ende</button>
+        <button type="button" data-end="start">Tilbake til start</button>
+      </div>
+    </div>
+
+    <div class="panel-head"><h2>Rommet <span id="liCount" class="count"></span></h2></div>
+    <ol id="liRoom" class="room"></ol>
+    <p id="liEmpty" class="empty">Velg hvor veggen slutter, og mål den. Gå rundt rommet mot høyre.</p>
+
+    <div id="liTotals" class="result hidden">
+      <span id="liBoardsLabel" class="result-label">Lister</span>
+      <output id="liBoards" class="result-value">–</output>
+      <span id="liSum" class="result-note"></span>
+    </div>
+    <p class="hint">Står du vendt mot veggen, er neste vegg til høyre. Mål med laserens bakkant mot veggen.
+      Lengdene er fra lang spiss til lang spiss. Trykk på et stykke for å merke det som kuttet.</p>
   </section>
 
   <!-- Calculators: start page with tiles, then one calculator at a time -->
@@ -249,6 +284,7 @@
     </div>
     <div id="sawRaw" class="saw-raw"></div>
     <div id="sawMark" class="saw-mark"></div>
+    <div id="sawEnds" class="saw-ends hidden"></div>
     <div id="sawNext" class="saw-next"></div>
   </div>
   <button id="sawCut" class="saw-cut" type="button">Kuttet ✓</button>
@@ -261,7 +297,7 @@
 </dialog>
 
 <dialog id="confirmNew" class="confirm">
-  <h3>Starte ny økt?</h3>
+  <h3 id="confirmNewTitle">Starte ny økt?</h3>
   <p id="confirmNewText"></p>
   <div class="row">
     <button type="button" id="confirmNewNo" class="btn quiet">Avbryt</button>
@@ -279,6 +315,28 @@
       <button type="button" id="mdCancel" class="btn quiet">Avbryt</button>
       <button type="submit" class="btn primary">Lagre</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="cornerDialog" aria-labelledby="cdTitle">
+  <form method="dialog">
+    <h3 id="cdTitle">Hjørne</h3>
+    <div class="field"><span>Type</span>
+      <div class="seg" role="group" aria-label="Type hjørne">
+        <button type="button" data-ctype="inn">Innvendig</button>
+        <button type="button" data-ctype="ut">Utvendig</button>
+        <button type="button" data-ctype="rett">Rett ende</button>
+      </div>
+    </div>
+    <div id="cdJoinField" class="field"><span>Innvendig hjørne kappes med</span>
+      <div class="seg" role="group" aria-label="Kapp i innvendig hjørne">
+        <button type="button" data-join="rett">Rett kapp</button>
+        <button type="button" data-join="kontra">Kontrakutt</button>
+        <button type="button" data-join="gjaer">Gjæring</button>
+      </div>
+    </div>
+    <p id="cdHint" class="hint"></p>
+    <div class="row"><button type="submit" class="btn primary">Ferdig</button></div>
   </form>
 </dialog>
 
@@ -313,6 +371,19 @@
         <button type="button" id="kerfReset" class="btn quiet small">Standard 3</button>
       </span></label>
     <p class="hint">Brukes i Fortløpende mål: legges til mellom hvert stykke.</p>
+
+    <div class="field"><span>Lister</span>
+      <div id="profileList" class="custom-list"></div>
+      <button type="button" id="addProfile" class="btn quiet wide">+ Ny list</button>
+    </div>
+    <p class="hint">Navn og tykkelse ut fra veggen i mm. Tykkelsen legges til ved utvendige hjørner.</p>
+    <div class="pair">
+      <label class="field"><span>Listelengde (m)</span>
+        <input id="stockInput" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="4,8"></label>
+      <label class="field"><span>Tillegg per vegg (mm)</span>
+        <input id="extraInput" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0"></label>
+    </div>
+    <p class="hint">Tillegget legges på hver vegg i Lister, for eksempel 1 mm så lista presses på plass. 0 er av.</p>
 
     <button id="darkToggle" class="toggle" type="button" aria-pressed="false">
       <span class="switch" aria-hidden="true"></span>
