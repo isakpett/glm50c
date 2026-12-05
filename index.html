@@ -41,6 +41,9 @@
     <button id="bannerConnect" type="button">Koble til</button>
   </div>
 
+  <!-- Two columns on a wide (unfolded) screen; one column on a phone -->
+  <div class="workspace">
+  <div class="col-a">
   <!-- Measuring: the latest (or next) piece on a folding-rule strip -->
   <section id="readoutCard" class="readout" aria-live="polite">
     <div class="readout-top">
@@ -51,23 +54,8 @@
     <div id="sub" class="sub">Koble til laseren for å starte</div>
   </section>
 
-  <section id="listCard" class="panel">
-    <div class="panel-head">
-      <h2>Stykker <span id="left" class="count"></span></h2>
-      <button id="openMore" class="icon-btn" type="button" aria-label="Flere valg">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
-      </button>
-    </div>
-    <button id="runToggle" class="toggle" type="button" aria-pressed="false">
-      <span class="switch" aria-hidden="true"></span>
-      <span class="toggle-text">Fortløpende mål<small id="runInfo"></small></span>
-    </button>
-    <ul id="list" class="pieces"></ul>
-    <p id="empty" class="empty">Ingen mål ennå. Trykk på måleknappen på laseren, eller «Legg til» for å skrive inn.</p>
-  </section>
-
-  <!-- Lister: floor and ceiling trim, wall by wall round the room -->
-  <section id="listerCard" class="panel lister hidden">
+  <!-- Lister: what you choose before measuring the next wall -->
+  <section id="listerControls" class="panel lister hidden">
     <div class="field"><span>List</span>
       <div id="liProfiles" class="seg" role="group" aria-label="List"></div>
     </div>
@@ -86,7 +74,27 @@
         <button type="button" data-end="start">Tilbake til start</button>
       </div>
     </div>
+  </section>
+  </div>
 
+  <div class="col-b">
+  <section id="listCard" class="panel">
+    <div class="panel-head">
+      <h2>Stykker <span id="left" class="count"></span></h2>
+      <button id="openMore" class="icon-btn" type="button" aria-label="Flere valg">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+      </button>
+    </div>
+    <button id="runToggle" class="toggle" type="button" aria-pressed="false">
+      <span class="switch" aria-hidden="true"></span>
+      <span class="toggle-text">Fortløpende mål<small id="runInfo"></small></span>
+    </button>
+    <ul id="list" class="pieces"></ul>
+    <p id="empty" class="empty">Ingen mål ennå. Trykk på måleknappen på laseren, eller «Legg til» for å skrive inn.</p>
+  </section>
+
+  <!-- Lister: floor and ceiling trim, wall by wall round the room -->
+  <section id="listerCard" class="panel lister hidden">
     <div class="panel-head"><h2>Rommet <span id="liCount" class="count"></span></h2></div>
     <ol id="liRoom" class="room"></ol>
     <p id="liEmpty" class="empty">Velg hvor veggen slutter, og mål den. Gå rundt rommet mot høyre.</p>
@@ -99,6 +107,8 @@
     <p class="hint">Står du vendt mot veggen, er neste vegg til høyre. Mål med laserens bakkant mot veggen.
       Lengdene er fra lang spiss til lang spiss. Trykk på et stykke for å merke det som kuttet.</p>
   </section>
+  </div>
+  </div>
 
   <!-- Calculators: start page with tiles, then one calculator at a time -->
   <section id="calcCard" class="panel calc hidden">

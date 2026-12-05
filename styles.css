@@ -329,6 +329,7 @@ select { width: 100%; min-height: 44px; padding: 0 10px; border-radius: var(--ra
     repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 5px) bottom left / 100% 6px no-repeat; }
 .saw-label { font-family: var(--font-cond); font-weight: 700; font-size: 24px; }
 .saw-len { font-family: var(--font-cond); font-weight: 700; font-size: clamp(80px, 26vw, 150px); line-height: .95; }
+.saw-len.done, .saw-len.done[class] { font-size: clamp(40px, 9vw, 72px); padding: 12px 0; }
 .saw-len small { font-size: .3em; font-weight: 600; margin-left: 6px; opacity: .75; }
 .saw-raw { color: var(--ink-2); font-size: 16px; min-height: 22px; }
 .saw-mark { font-family: var(--font-cond); font-weight: 700; font-size: clamp(30px, 9vw, 44px); }
@@ -376,6 +377,46 @@ dialog .row > * { flex: 1; }
 .toast button { min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--rule); color: var(--rule-ink); font-size: 17px; }
 
 .version { text-align: center; color: var(--ink-2); font-size: 13px; margin: 6px 0 0; }
+
+/* ---------- Wide screens (iPhone Duo unfolded, tablets, landscape) ---------- */
+.workspace, .col-a, .col-b { display: contents; }   /* phone: one column, normal order */
+
+/* Keep clear of rounded corners, the camera and side status areas in every orientation */
+.topbar { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+main { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.bottombar { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+.saw { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+
+@media (min-width: 760px) {
+  :root { --topbar-h: 124px; --bottombar-h: 84px; }
+  .topbar > * { max-width: 1180px; }
+  main { max-width: calc(1180px + 32px); }
+  .workspace { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
+  .col-a, .col-b { display: block; min-width: 0; }
+  /* Left: the number and what to choose stay in view while the list on the right scrolls */
+  .col-a { position: sticky; top: calc(var(--topbar-h) + 8px); max-height: calc(100dvh - var(--topbar-h) - var(--bottombar-h) - 24px);
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .col-a::-webkit-scrollbar { display: none; }
+  .readout { margin-top: 0; }
+  .value { font-size: clamp(96px, 11vw, 150px); }
+  .calc { max-width: 780px; margin-left: auto; margin-right: auto; }
+  .tiles { grid-template-columns: repeat(3, 1fr); }
+  .bottombar { padding-left: max(12px, env(safe-area-inset-left), calc((100% - 820px) / 2));
+    padding-right: max(12px, env(safe-area-inset-right), calc((100% - 820px) / 2)); }
+  .modes button { flex: 0 1 auto; }
+  dialog { width: min(94vw, 520px); }
+
+  /* Saw view: number on the left, how to cut it on the right */
+  .saw-body { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); column-gap: 32px; align-content: center;
+    width: 100%; max-width: 1180px; margin: 0 auto; }
+  .saw-body > * { grid-column: 1; }
+  .saw-body > #sawEnds { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
+  .saw-body > #sawNext { grid-column: 2; grid-row: 5; }
+  .saw-body > #sawEnds.hidden + #sawNext { grid-column: 1; }
+  .saw-len { font-size: clamp(110px, 14vw, 190px); }
+  .saw-cut { max-width: 820px; margin: 0 auto; min-height: 100px; }
+  .ends-text { font-size: 24px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

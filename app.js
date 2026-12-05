@@ -13,8 +13,8 @@
   /* ======================================================================
    * 1. Config
    * ==================================================================== */
-  const APP_VERSION = '17';
-  const APP_DATE = '30.11.2026';
+  const APP_VERSION = '18';
+  const APP_DATE = '05.12.2026';
 
   // Bosch MT protocol over BLE (documented frames only – see project notes; never send guessed bytes).
   const BLE = {
@@ -287,6 +287,7 @@
     $('readoutCard').classList.toggle('hidden', inCalc);
     $('listCard').classList.toggle('hidden', inCalc || inLister);
     $('listerCard').classList.toggle('hidden', !inLister);
+    $('listerControls').classList.toggle('hidden', !inLister);
     $('calcCard').classList.toggle('hidden', !inCalc);
 
     if (inCalc) renderCalc();
@@ -387,6 +388,7 @@
   function renderSaw(pieces, marks) {
     const [cur, next] = pieces;
     $('sawEnds').classList.add('hidden');
+    $('sawLen').classList.toggle('done', !cur);
     $('sawLeft').textContent = pieces.length ? `${pieces.length} igjen` : '';
     $('sawCut').disabled = !cur;
     $('sawNext').classList.toggle('hidden', !next);
@@ -560,6 +562,7 @@
     $('sawLabel').classList.add('hidden');
     $('sawMark').replaceChildren();
     $('sawEnds').classList.toggle('hidden', !cur);
+    $('sawLen').classList.toggle('done', !cur);
     if (!cur) {
       $('sawNo').textContent = '';
       $('sawLen').textContent = plan.pieces.length ? 'Alt er kuttet' : 'Ingen vegger ennå';
@@ -1157,7 +1160,7 @@
   });
 
   // Lister
-  on('listerCard', 'click', e => {
+  const onListerClick = e => {
     const t = e.target.closest('button');
     if (!t) return;
     const ds = t.dataset;
@@ -1169,7 +1172,9 @@
     if (ds.delWall) { deleteWall(ds.delWall); return; }
     if (ds.split) { setSplit(ds.wall, ds.split); return; }
     if (ds.piece) toggleCut(ds.piece);
-  });
+  };
+  on('listerControls', 'click', onListerClick);
+  on('listerCard', 'click', onListerClick);
   on('cornerDialog', 'click', e => {
     const corner = cornerByRef(ui.cornerRef);
     const type = e.target.closest('[data-ctype]'), join = e.target.closest('[data-join]');

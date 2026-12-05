@@ -1,7 +1,7 @@
 // Offline support for Lasermåler.
 // Network first (new versions show up right away when there is signal),
 // falling back to the saved copy when the network is missing or too slow.
-const CACHE = 'lasermaler-v4';
+const CACHE = 'lasermaler-v5';
 const FILES = [
   './', './index.html', './styles.css', './app.js', './icon.svg', './icon-180.png',
   './fonts/BarlowCondensed-SemiBold.ttf', './fonts/BarlowCondensed-Bold.ttf', './fonts/Barlow-Regular.ttf',
